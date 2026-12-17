@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groundstop brand</title>
+<link rel="icon" href="favicon.svg">
+<style>
+  :root { --asphalt: #100F0E; --yellow: #FFCC00; --bone: #ECE8DF; --ink: #181613; --dust: #B3AD9F; --paper: #F2EFE8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--asphalt); color: var(--bone); font: 15px/1.55 "Hanken Grotesk", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1120px; margin: 0 auto; padding: 72px 32px 120px; }
+  header img { height: 44px; display: block; }
+  header p { max-width: 62ch; color: var(--dust); margin: 28px 0 0; font-size: 17px; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dust); font-weight: 600; margin: 72px 0 16px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(12, 1fr); }
+  .cell { border-radius: 14px; min-height: 220px; display: grid; place-items: center; padding: 32px; position: relative; overflow: hidden; }
+  .cell small { position: absolute; left: 16px; bottom: 12px; font-size: 11px; letter-spacing: .04em; opacity: .6; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .dark { background: #191816; color: var(--bone); } .light { background: var(--paper); color: var(--ink); } .paint { background: var(--yellow); color: var(--ink); }
+  .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c12 { grid-column: span 12; }
+  .cell img { max-width: 100%; display: block; }
+  .sizes { display: flex; align-items: flex-end; gap: 22px; }
+  .swatch { min-height: 150px; place-items: end start; padding: 16px; font-size: 13px; }
+  .swatch b { display: block; font-size: 15px; } .swatch span { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; opacity: .75; }
+  .card { padding: 0; } .card img { width: 100%; }
+  ul { color: var(--dust); padding-left: 18px; max-width: 70ch; } li { margin: 6px 0; } li b { color: var(--bone); font-weight: 600; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; color: var(--bone); }
+  @media (max-width: 760px) { .c3, .c4, .c6 { grid-column: span 12; } main { padding: 40px 16px 80px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="lockup-on-dark.svg" alt="Groundstop">
+    <p>A ground stop holds aircraft on the ground until they are cleared. The mark says it in two shapes: a dot, the agent, held just above a line, the ground it does not leave.</p>
+  </header>
+
+  <h2>Mark</h2>
+  <div class="grid">
+    <div class="cell light c4"><img src="mark.svg" width="132" alt=""><small>mark.svg</small></div>
+    <div class="cell dark c4"><img src="mark-inverse.svg" width="132" alt=""><small>mark-inverse.svg</small></div>
+    <div class="cell paint c4"><img src="mark.svg" width="132" alt=""><small>mark.svg</small></div>
+    <div class="cell light c6"><div class="sizes"><img src="favicon.svg" width="16" alt=""><img src="favicon.svg" width="24" alt=""><img src="favicon.svg" width="32" alt=""><img src="mark.svg" width="48" alt=""><img src="mark.svg" width="64" alt=""><img src="mark.svg" width="96" alt=""></div><small>favicon.svg up to 32 px, mark.svg above</small></div>
+    <div class="cell dark c6"><div class="sizes"><img src="favicon.svg" width="16" alt=""><img src="favicon.svg" width="24" alt=""><img src="favicon.svg" width="32" alt=""><img src="mark-inverse.svg" width="48" alt=""><img src="mark-inverse.svg" width="64" alt=""><img src="mark-inverse.svg" width="96" alt=""></div><small>on dark, the inverse above 32 px</small></div>
+  </div>
+
+  <h2>Lockup and wordmark</h2>
+  <div class="grid">
+    <div class="cell dark c6"><img src="lockup-on-dark.svg" width="380" alt=""><small>lockup-on-dark.svg</small></div>
+    <div class="cell light c6"><img src="lockup-on-light.svg" width="380" alt=""><small>lockup-on-light.svg</small></div>
+    <div class="cell dark c6"><img src="wordmark-on-dark.svg" width="320" alt=""><small>wordmark-on-dark.svg</small></div>
+    <div class="cell light c6"><img src="wordmark-on-light.svg" width="320" alt=""><small>wordmark-on-light.svg</small></div>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="grid">
+    <div class="cell swatch c3" style="background:#100F0E;border:1px solid rgba(236,232,223,.17)"><div><b>Asphalt</b><span>#100F0E</span></div></div>
+    <div class="cell swatch paint c3"><div><b>Signal</b><span>#FFCC00</span></div></div>
+    <div class="cell swatch c3" style="background:#ECE8DF;color:#181613"><div><b>Bone</b><span>#ECE8DF</span></div></div>
+    <div class="cell swatch c3" style="background:#181613;border:1px solid rgba(236,232,223,.17)"><div><b>Ink</b><span>#181613</span></div></div>
+  </div>
+
+  <h2>Social card</h2>
+  <div class="grid"><div class="cell card c12"><img src="social-card.svg" alt="Agents hold short."></div></div>
+
+  <h2>Use</h2>
+  <ul>
+    <li><b>Yellow is the dot, not text.</b> One yellow shape per layout. Lettering is Bone on dark and Ink on light.</li>
+    <li><b>Keep the line level and the dot above it.</b> No rotation, no second dot, and the two never touch.</li>
+    <li><b>Give it room.</b> Leave clear space of at least the dot's radius around the mark and the lockup.</li>
+    <li><b>Lettering is Hanken Grotesk ExtraBold</b>, capitals, tracked 3%. The files carry it as outlines.</li>
+    <li>Everything here is generated: <code>python3 assets/build.py</code></li>
+  </ul>
+</main>
+</body>
+</html>

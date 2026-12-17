@@ -1,0 +1,110 @@
+{
+  "qwen4-35b-a3b": {
+    "about": "Qwen4-35B-A3B: a mixture-of-experts model with a vision tower, trained to a context of 1,048,576 tokens. Every quantization and every runtime serves it under this name.",
+    "context_window": 400000,
+    "max_output_tokens": 32768,
+    "images": true,
+    "thinking_budgets": {
+      "high": 25000
+    },
+    "pi": {
+      "samplingParams": {
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.0,
+        "presence_penalty": 0.0
+      },
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "high",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "xhigh"
+      },
+      "compat": {
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          },
+          "preserve_thinking": true
+        }
+      }
+    }
+  },
+  "qwen3.8-27b": {
+    "about": "Qwen3.8-27B: a dense model with a vision tower, slower than Qwen4-35B-A3B, served with 131,072 tokens of context. Without a thinking budget it can reason in loops, so it always has one.",
+    "context_window": 131072,
+    "max_output_tokens": 32768,
+    "images": true,
+    "thinking_budgets": {
+      "high": 25000
+    },
+    "pi": {
+      "samplingParams": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.0,
+        "presence_penalty": 0.0
+      },
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "xhigh",
+        "xhigh": "xhigh",
+        "max": "xhigh"
+      },
+      "compat": {
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          },
+          "preserve_thinking": false
+        }
+      }
+    }
+  },
+  "ornith-1.5-122b": {
+    "about": "Ornith-1.5-122B: a mixture-of-experts model with about 10B active parameters, text only. Its weights take most of a 96 GB Mac, so it runs alone, with 262,144 tokens of context.",
+    "context_window": 262144,
+    "max_output_tokens": 32768,
+    "images": false,
+    "thinking_budgets": {
+      "high": 25000
+    },
+    "pi": {
+      "samplingParams": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.0,
+        "presence_penalty": 0.0
+      },
+      "reasoning": true,
+      "compat": {
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "preserve_thinking": false
+        }
+      }
+    }
+  }
+}

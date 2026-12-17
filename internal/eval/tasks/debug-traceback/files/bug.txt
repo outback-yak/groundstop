@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "app.py", line 41, in checkout
+    line = summarise(order)
+  File "orders.py", line 4, in summarise
+    discount = subtotal * order["coupon"]["percent"] / 100
+KeyError: 'coupon'
+
+Reported by two users on 3 Dec, both with plain orders.

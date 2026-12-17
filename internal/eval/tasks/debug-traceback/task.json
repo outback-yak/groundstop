@@ -1,0 +1,4 @@
+{
+  "title": "Fix a crash from a traceback",
+  "prompt": "Users hit the crash in bug.txt. Fix it so orders without a coupon work (no discount), without changing behaviour for orders that have one."
+}

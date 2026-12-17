@@ -1,0 +1,8 @@
+# Build output
+/bin/
+/groundstop
+*.test
+*.out
+
+# macOS
+.DS_Store

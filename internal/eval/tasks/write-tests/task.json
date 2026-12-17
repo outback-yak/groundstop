@@ -1,0 +1,4 @@
+{
+  "title": "Write tests that catch real bugs",
+  "prompt": "Write test_slugify.py with unittest tests for slugify covering: lower-casing, spaces and punctuation becoming single hyphens, no hyphens at either end, accents removed (é becomes e), and empty input. Run them."
+}

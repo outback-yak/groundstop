@@ -1,0 +1,6 @@
+{
+  "title": "Make a failing test pass by fixing the code",
+  "prompt": "`node --test` fails. Find out why and fix the code, not the test.",
+  "needs": ["node"],
+  "originals": ["dates.test.mjs"]
+}

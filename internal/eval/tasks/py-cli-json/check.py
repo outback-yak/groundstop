@@ -1,0 +1,8 @@
+open("_c.txt", "w").write("a b\nc d e\nf\n")
+plain = run("python3 wc.py _c.txt").stdout.strip()
+if plain != "3 6 12 _c.txt": fail("plain output changed: " + repr(plain))
+r = run("python3 wc.py --json _c.txt")
+try: data = json.loads(r.stdout)
+except Exception: fail("--json output is not JSON: " + repr(r.stdout[:200] + r.stderr[:200]))
+if data != {"lines": 3, "words": 6, "chars": 12, "file": "_c.txt"}: fail("wrong JSON: " + json.dumps(data))
+os.remove("_c.txt"); ok()

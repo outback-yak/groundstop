@@ -1,0 +1,4 @@
+{
+  "title": "Fix two pagination bugs",
+  "prompt": "pager.py has bugs: page 1 should be the first page, and page_count should count a final partial page. Fix both."
+}

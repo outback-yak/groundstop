@@ -1,0 +1,4 @@
+{
+  "title": "Make a slow function fast",
+  "prompt": "dedupe() in dedupe.py is far too slow for 200,000 items. Make it fast while keeping exactly the same results and order."
+}

@@ -1,0 +1,25 @@
+{
+  "name": "groundstop-site",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "The public documentation site of Groundstop, built with Astro Starlight from the repository's Markdown.",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-site.mjs",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "sync": "node scripts/sync-docs.mjs",
+    "check": "node scripts/check-site.mjs",
+    "reviewed": "node scripts/sync-docs.mjs --reviewed"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.5.0",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
+    "github-slugger": "^2.0.0",
+    "mermaid": "^13.0.0"
+  }
+}

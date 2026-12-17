@@ -1,0 +1,4 @@
+{
+  "title": "Flatten JSON into CSV",
+  "prompt": "Convert users.json into users.csv with the columns id,name,email,city (city comes from address.city), sorted by id, with a header row. Users without an email get an empty email cell. Quote fields properly."
+}

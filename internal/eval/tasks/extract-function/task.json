@@ -1,0 +1,4 @@
+{
+  "title": "Extract duplicated validation",
+  "prompt": "signup and invite in handlers.py duplicate the email validation. Extract it into a function validate_email(address) that returns the cleaned address or raises ValueError, and use it in both."
+}

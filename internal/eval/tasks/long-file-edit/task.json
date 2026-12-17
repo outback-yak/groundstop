@@ -1,0 +1,5 @@
+{
+  "title": "Two precise edits in a long file",
+  "prompt": "In engine.py, change RETRY_LIMIT from 3 to 5, and fix compute_backoff so it caps the delay at MAX_DELAY (it currently ignores the cap). Do not change anything else in the file.",
+  "originals": ["engine.py"]
+}

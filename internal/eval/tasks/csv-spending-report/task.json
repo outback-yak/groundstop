@@ -1,0 +1,5 @@
+{
+  "title": "Spending report from a bank export",
+  "prompt": "Write report.py that reads bank.csv and writes report.md: a Markdown table of total spending per category (negative amounts are spending; ignore income), largest first, amounts as positive numbers with 2 decimals, then a final line 'Total spent: X'. Run it so report.md exists.",
+  "originals": ["bank.csv"]
+}

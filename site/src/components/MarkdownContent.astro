@@ -1,0 +1,52 @@
+---
+// Starlight's own component, and after it the drawing of mermaid diagrams.
+//
+// A diagram reaches the page as <pre class="mermaid"> with its source as text
+// (scripts/sync-docs.mjs). The mermaid library is part of the site's own files and is fetched
+// only by a page that has a diagram. Without JavaScript the source stays readable.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+	const blocks = [...document.querySelectorAll<HTMLElement>('pre.mermaid')];
+	if (blocks.length > 0) {
+		const sources = blocks.map((block) => block.textContent ?? '');
+		const { default: mermaid } = await import('mermaid');
+		let run = 0;
+		const draw = async () => {
+			const dark = document.documentElement.dataset.theme === 'dark';
+			mermaid.initialize({
+				startOnLoad: false,
+				securityLevel: 'strict',
+				theme: dark ? 'dark' : 'neutral',
+				themeVariables: { fontFamily: getComputedStyle(document.body).fontFamily },
+			});
+			run++;
+			for (const [i, block] of blocks.entries()) {
+				try {
+					const { svg } = await mermaid.render(`diagram-${run}-${i}`, sources[i]);
+					block.innerHTML = svg;
+					block.dataset.drawn = 'true';
+					// A wide diagram keeps a readable size and scrolls sideways, instead of
+					// shrinking to the width of the page.
+					const drawing = block.querySelector('svg');
+					const width = drawing?.viewBox.baseVal.width ?? 0;
+					if (drawing && width > 0) {
+						drawing.style.maxWidth = 'none';
+						drawing.style.width = `${Math.max(block.clientWidth, Math.round(width * 0.7))}px`;
+						block.tabIndex = 0;
+					}
+				} catch {
+					// The source stays, which is still the diagram, as text.
+					block.textContent = sources[i];
+					delete block.dataset.drawn;
+				}
+			}
+		};
+		await draw();
+		// The reader changed between the light and the dark theme.
+		new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+	}
+</script>

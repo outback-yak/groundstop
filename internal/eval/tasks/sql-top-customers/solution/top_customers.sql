@@ -1,0 +1,1 @@
+SELECT c.name, SUM(o.amount) AS total FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.ordered_on >= '2025-01-01' AND o.ordered_on < '2026-01-01' GROUP BY c.id ORDER BY total DESC LIMIT 3;

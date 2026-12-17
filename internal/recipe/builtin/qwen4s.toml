@@ -1,0 +1,62 @@
+id = "qwen4s"
+label = "Qwen4-35B-A3B Q4 · Splash"
+note = "The same Q4 files on the Splash M1/M2 fork with Inco's DFlash2 draft: about 1.6x llama.cpp's decode, 2.1x at 8 lanes (measured on 1.7.7). Unofficial runtime; Splash holds the n-gram table in memory."
+model = "qwen4-35b-a3b"
+runtime = "splash-m1"
+memory = 37928973936
+# Pinned to Unsloth's 2026-12-04 upload, the files this project measured. Unsloth re-uploaded
+# shard 1 on 2026-12-07 with Qwen's official MTP update; a user recipe can move to it.
+
+[[file]]
+role = "model"
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "85a51187d937d87d799be9a10fa30732ee31432c"
+path = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+size = 24719106144
+sha256 = "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+
+[[file]]
+role = "model"
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "85a51187d937d87d799be9a10fa30732ee31432c"
+path = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"
+size = 11520258240
+sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+
+[[file]]
+role = "mmproj"
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "85a51187d937d87d799be9a10fa30732ee31432c"
+path = "mmproj-F16.gguf"
+size = 899283200
+sha256 = "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+
+[[file]]
+role = "draft"
+repo = "incoai/Qwen4-35B-A3B-DFlash2"
+revision = "c5a9152602aa9af9165e518f1df3aa09688217fe"
+path = "model.safetensors"
+size = 790326328
+sha256 = "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1"
+
+[[file]]
+role = "draft"
+repo = "incoai/Qwen4-35B-A3B-DFlash2"
+revision = "c5a9152602aa9af9165e518f1df3aa09688217fe"
+path = "config.json"
+size = 2072
+git_oid = "b2daeb1fd1a7ba4cd3949be7a999338747fe97ee"
+
+[serve]
+context = 400000
+lanes = 8
+kv = "int8"
+draft = "dflash2"  # Inco's DFlash2 draft
+images = true
+# The engram table in RAM, not streamed from SSD; the prefill bound avoids macOS's GPU
+# watchdog at long context; --strict-thinking guards upstream bug #978.
+extra = ["--ple-memory", "off", "--prefill-bound-scope", "command", "--strict-thinking", "auto"]
+
+[shape]
+arch = "qwen4exp"
+kv_bytes_per_token_f16 = 20480

@@ -1,0 +1,67 @@
+/* Groundstop's colours on Starlight: asphalt, bone and the yellow of the mark (assets/build.py).
+   The fonts are the reader's own system fonts: nothing is fetched from another host. */
+
+:root {
+	--sl-color-accent-low: #3a2f00;
+	--sl-color-accent: #ffcc00;
+	--sl-color-accent-high: #ffe27a;
+	--sl-color-white: #f8f5ee;
+	--sl-color-gray-1: #ece8df;
+	--sl-color-gray-2: #c9c3b5;
+	--sl-color-gray-3: #9a9486;
+	--sl-color-gray-4: #5c574e;
+	--sl-color-gray-5: #36322d;
+	--sl-color-gray-6: #221f1c;
+	--sl-color-black: #151412;
+	/* Yellow carries dark text. */
+	--sl-color-text-invert: #181613;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #fff0b3;
+	--sl-color-accent: #755a00;
+	--sl-color-accent-high: #463600;
+	--sl-color-white: #181613;
+	--sl-color-gray-1: #221f1c;
+	--sl-color-gray-2: #36322d;
+	--sl-color-gray-3: #5c574e;
+	--sl-color-gray-4: #8f897c;
+	--sl-color-gray-5: #c9c3b5;
+	--sl-color-gray-6: #f1ede4;
+	--sl-color-gray-7: #f8f5ee;
+	--sl-color-black: #ffffff;
+	--sl-color-text-invert: #ffffff;
+}
+
+/* The lockup is wide; keep it the height of a line of the header. */
+.site-title img {
+	height: 1.75rem;
+	width: auto;
+}
+
+/* Wide reference tables scroll inside the page and keep short cells on one line. */
+.sl-markdown-content table {
+	font-size: var(--sl-text-sm);
+}
+.sl-markdown-content td:first-child code {
+	overflow-wrap: normal;
+}
+.sl-markdown-content td:first-child strong {
+	white-space: nowrap;
+}
+
+/* A diagram: its source as text until it is drawn, then the drawing. */
+.sl-markdown-content pre.mermaid {
+	border: 1px solid var(--sl-color-gray-5);
+	padding: 1rem;
+	font-size: var(--sl-text-code-sm);
+	overflow-x: auto;
+}
+.sl-markdown-content pre.mermaid[data-drawn] {
+	padding: 0.5rem;
+	background: none;
+	line-height: 0;
+}
+.sl-markdown-content pre.mermaid[data-drawn] svg {
+	height: auto;
+}

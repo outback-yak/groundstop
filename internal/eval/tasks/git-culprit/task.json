@@ -1,0 +1,5 @@
+{
+  "title": "Find the commit that broke a function",
+  "prompt": "calc.py's add() is broken. Use the git history to find the commit that broke it, write that commit's full hash to culprit.txt, and fix add().",
+  "needs": ["git"]
+}

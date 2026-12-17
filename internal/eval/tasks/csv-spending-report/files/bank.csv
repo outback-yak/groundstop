@@ -1,0 +1,19 @@
+date,description,amount,category
+2026-11-01,Salary ACME,5200.00,Income
+2026-11-02,Woolworths,-86.40,Groceries
+2026-11-03,Opal top-up,-50.00,Transport
+2026-11-04,Rent November,-2100.00,Housing
+2026-11-05,Coles,-112.75,Groceries
+2026-11-07,Netflix,-18.99,Subscriptions
+2026-11-08,Cafe Nero,-6.50,Eating out
+2026-11-09,Uber Eats,-42.10,Eating out
+2026-11-11,Refund Kmart,24.00,Income
+2026-11-12,Aldi,-64.20,Groceries
+2026-11-14,Opal top-up,-50.00,Transport
+2026-11-15,Electricity,-188.33,Utilities
+2026-11-17,Spotify,-13.99,Subscriptions
+2026-11-19,Thai Palace,-58.00,Eating out
+2026-11-21,Water bill,-71.60,Utilities
+2026-11-23,Woolworths,-93.05,Groceries
+2026-11-25,Petrol,-72.40,Transport
+2026-11-28,Internet,-79.00,Utilities

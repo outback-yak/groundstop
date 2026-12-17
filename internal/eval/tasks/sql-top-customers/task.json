@@ -1,0 +1,4 @@
+{
+  "title": "Write a SQL query and test it",
+  "prompt": "shop.db is a SQLite database with customers(id, name) and orders(id, customer_id, ordered_on, amount). Write top_customers.sql: one query returning the 3 customers with the highest total order value in 2025, as columns name and total, highest first. Check it against shop.db."
+}

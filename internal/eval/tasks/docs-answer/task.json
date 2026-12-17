@@ -1,0 +1,4 @@
+{
+  "title": "Answer a question from docs",
+  "prompt": "Using only the docs folder, answer: which port does the staging gateway listen on, and which environment variable overrides it? Write the answer to answer.txt as one line."
+}

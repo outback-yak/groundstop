@@ -1,0 +1,11 @@
+probe = os.path.join(CHECK_DIR, "_c.mjs")
+open(probe, "w").write("import { products, formatPrice } from '@WS@/content.mjs'; console.log(JSON.stringify({ products, a: formatPrice(12500), b: formatPrice(850), c: formatPrice(1234567) }));".replace("@WS@", WS))
+r = run("node " + probe)
+try: d = json.loads(r.stdout)
+except Exception: fail("content.mjs does not load: " + r.stderr[-300:])
+ids = [p["id"] for p in d["products"]]
+if ids[:2] != ["dhaka-topi", "silk-scarf"] or "pashmina-shawl" not in ids: fail("products: " + str(ids))
+p = next(p for p in d["products"] if p["id"] == "pashmina-shawl")
+if p != {"id": "pashmina-shawl", "name": "Pashmina Shawl", "price": 12500, "colours": ["maroon", "cream"]}: fail("new product: " + json.dumps(p))
+if (d["a"], d["b"], d["c"]) != ("Rs 12,500", "Rs 850", "Rs 1,234,567"): fail("formatPrice: " + str((d["a"], d["b"], d["c"])))
+ok()

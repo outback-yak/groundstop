@@ -1,0 +1,72 @@
+---
+title: Groundstop
+description: Groundstop runs a coding agent inside a virtual machine on your own computer. You say what the agent gets, and you review what comes back.
+template: splash
+hero:
+  tagline: A coding agent in a virtual machine on your own computer. You say what it gets. You read what it changed before any of it reaches your files.
+  actions:
+    - text: Your first sandbox
+      link: ./start/first-sandbox/
+      icon: right-arrow
+    - text: A two-minute tour
+      link: ./concepts/tour/
+      variant: minimal
+---
+
+import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Aside type="caution" title="This is an early build">
+	Real sandboxes run on macOS on Apple silicon, and nowhere else yet. There are no prebuilt
+	binaries: you build Groundstop from source. The built-in models need a Mac with 32 GB of memory
+	or more. [Requirements](./start/requirements/) has the figures, and the
+	[specification](./reference/spec/#18-what-this-implementation-does-not-do-yet) lists what is not
+	built.
+</Aside>
+
+A coding agent is most useful when it may run commands, install packages and edit files without
+asking each time. On your own computer that also lets it read your keys, reach your network and
+change any file you can. Groundstop gives the agent a computer of its own instead, and decides
+what crosses the line between that computer and yours.
+
+<CardGrid>
+	<Card title="A copy of one folder" icon="document">
+		The folder you name is copied into the sandbox, never shared live. The agent can do anything
+		inside its machine.
+	</Card>
+	<Card title="Sealed by default" icon="approve-check">
+		A sandbox reaches the model and nothing else, unless you allow more. Every request outside the
+		model is recorded.
+	</Card>
+	<Card title="A model on your computer" icon="laptop">
+		Groundstop downloads and serves a model for you, or talks to a model server you run yourself.
+	</Card>
+	<Card title="You apply the changes" icon="pencil">
+		What the agent changed waits as a change set. You read the diff, and write it to your folder or
+		drop it.
+	</Card>
+</CardGrid>
+
+## Where to go
+
+<CardGrid>
+	<LinkCard
+		title="Your first sandbox"
+		description="Install, set up, start a sandbox, and apply its first change."
+		href="./start/first-sandbox/"
+	/>
+	<LinkCard
+		title="A two-minute tour"
+		description="The parts, and what crosses the line in each direction."
+		href="./concepts/tour/"
+	/>
+	<LinkCard
+		title="Guides"
+		description="The sandbox file, your own model, instructions and skills, the base disk."
+		href="./guides/sandbox-file/"
+	/>
+	<LinkCard
+		title="Reference"
+		description="The command line, the specification and the API."
+		href="./reference/cli/"
+	/>
+</CardGrid>

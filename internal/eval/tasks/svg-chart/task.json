@@ -1,0 +1,4 @@
+{
+  "title": "Draw a bar chart as SVG",
+  "prompt": "Make chart.svg: a bar chart of data.csv with one <rect> bar per month, bar heights proportional to the values, and each month's name as a <text> label."
+}

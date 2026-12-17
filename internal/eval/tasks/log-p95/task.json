@@ -1,0 +1,5 @@
+{
+  "title": "Latency percentiles from an access log",
+  "prompt": "Compute the 95th-percentile latency per endpoint (method and path, e.g. 'GET /api/items') from access.log using the nearest-rank method, counting every request whatever its status. Write latency.json mapping each endpoint to its p95 in milliseconds as an integer.",
+  "originals": ["access.log"]
+}

@@ -1,0 +1,7 @@
+r = run("grep -rn fetch_rows --include=*.py --include=*.md .")
+if r.stdout.strip(): fail("fetch_rows still appears: " + r.stdout.strip()[:200])
+if "fetch_prices" not in open("NOTES.md").read(): fail("an unrelated name was changed")
+out = run("python3 cli.py")
+if out.stdout.split() != ["apples", "3", "pears", "5", "total", "10"]: fail("cli.py output changed: " + out.stdout + out.stderr[-200:])
+if "def load_rows" not in open("db.py").read(): fail("no load_rows in db.py")
+ok()

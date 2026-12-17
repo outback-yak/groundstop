@@ -1,0 +1,49 @@
+# The documentation site (site/): built and checked on every change to it or to what it is made
+# from. It publishes nothing: there is no deploy step here.
+
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "README.md"
+      - "SECURITY.md"
+      - "assets/**"
+      - "internal/cli/**"
+      - "internal/onboard/**"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "README.md"
+      - "SECURITY.md"
+      - "assets/**"
+      - "internal/cli/**"
+      - "internal/onboard/**"
+      - ".github/workflows/site.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      # Writes the pages from the repository's files, builds dist/, and fails on a broken link,
+      # on anything loaded from another host, and on a missing search index.
+      - run: npm run build

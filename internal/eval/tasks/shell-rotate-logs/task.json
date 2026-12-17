@@ -1,0 +1,4 @@
+{
+  "title": "Write a log rotation script",
+  "prompt": "Write rotate.sh: given a directory as its only argument, it deletes all but the 3 newest *.log files in that directory (by modification time). Other files must be left alone, and it must work with file names that contain spaces. It runs with /bin/sh."
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "id": 3,
+    "name": "Sita Rai",
+    "email": "sita@example.com",
+    "address": {
+      "city": "Pokhara",
+      "country": "NP"
+    }
+  },
+  {
+    "id": 1,
+    "name": "Ana Lima",
+    "email": "ana@example.com",
+    "address": {
+      "city": "Porto",
+      "country": "PT"
+    }
+  },
+  {
+    "id": 4,
+    "name": "Kenji Mori",
+    "address": {
+      "city": "Osaka",
+      "country": "JP"
+    }
+  },
+  {
+    "id": 2,
+    "name": "Lee, Jordan",
+    "email": "jordan@example.com",
+    "address": {
+      "city": "Sydney",
+      "country": "AU"
+    }
+  },
+  {
+    "id": 5,
+    "name": "Zoe \"Z\" Park",
+    "email": "zoe@example.com",
+    "address": {
+      "city": "Seoul",
+      "country": "KR"
+    }
+  }
+]

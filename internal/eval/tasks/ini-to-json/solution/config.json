@@ -1,0 +1,1 @@
+{"server":{"host":"0.0.0.0","port":8080,"debug":false},"cache":{"enabled":true,"ttl_seconds":300,"ratio":0.75,"name":"main cache"},"auth":{"secure":true,"provider":"local","retries":3}}

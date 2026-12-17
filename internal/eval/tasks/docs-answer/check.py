@@ -1,0 +1,6 @@
+if not os.path.exists("answer.txt"): fail("no answer.txt")
+a = open("answer.txt").read()
+if "8443" not in a: fail("port 8443 missing")
+if "STAGING_GATEWAY_PORT" not in a: fail("STAGING_GATEWAY_PORT missing")
+if "9443" in a: fail("named the production port")
+ok()

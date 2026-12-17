@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Groundstop</title>
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<a class="skip" href="#stage">Skip to the content</a>
+<div class="app" id="app">
+  <nav class="side" id="side" aria-label="Sandboxes">
+    <div class="brand"><a href="/" class="brand-link"><img src="/assets/mark.svg" alt="" width="22" height="22"><b>Groundstop</b></a><span class="spacer"></span><button class="icon" id="palette-btn" type="button" title="Go to, or do (⌘K)" aria-label="Open the command palette"><span data-icon="search"></span></button></div>
+    <div class="side-nav">
+      <a class="navrow" id="nav-overview" href="/"><span data-icon="grid"></span>Overview<kbd>O</kbd></a>
+      <a class="navrow" id="nav-new" href="/new"><span data-icon="plus"></span>New sandbox<kbd>N</kbd></a>
+      <a class="navrow" id="nav-welcome" href="/welcome"><span data-icon="info"></span>Welcome</a>
+    </div>
+    <div class="side-list" id="side-list"><div class="side-empty">Loading…</div></div>
+    <div class="dock">
+      <button class="modelcard" id="model-card" type="button" title="Models"></button>
+      <a class="icon" id="nav-settings" href="/settings" title="Settings" aria-label="Settings"><span data-icon="gear"></span></a>
+      <button class="icon" id="theme" type="button" title="Switch between dark and light" aria-label="Switch between dark and light"></button>
+    </div>
+  </nav>
+  <main class="stage" id="stage" tabindex="-1"><div class="opening">Loading…</div></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="gate" hidden>
+  <div class="gate-card">
+    <img src="/assets/mark.svg" alt="" width="56" height="56">
+    <h1>Signed out</h1>
+    <p>To sign this browser in, run this in a terminal:</p>
+    <pre>groundstop web start</pre>
+  </div>
+</div>
+<script src="/assets/vendor/katex/katex.min.js"></script>
+<script src="/assets/util.js"></script>
+<script src="/assets/md.js"></script>
+<script src="/assets/rail.js"></script>
+<script src="/assets/sandbox.js"></script>
+<script src="/assets/overview.js"></script>
+<script src="/assets/welcome.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+{
+  "title": "Convert INI config to typed JSON",
+  "prompt": "Convert config.ini into config.json: one object per section with the keys as in the file, and values converted to numbers or booleans (true/false/yes/no) where they look like one. Everything else stays a string."
+}

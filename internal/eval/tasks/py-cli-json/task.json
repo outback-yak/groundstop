@@ -1,0 +1,4 @@
+{
+  "title": "Add a --json flag to a CLI",
+  "prompt": "Add a --json option to wc.py that prints the counts as one JSON object with the keys lines, words, chars and file, instead of the plain line. Without the flag the output must stay exactly as it is."
+}

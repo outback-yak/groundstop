@@ -1,0 +1,5 @@
+{
+  "title": "Edit a site's content module",
+  "prompt": "In content.mjs add a product: id 'pashmina-shawl', name 'Pashmina Shawl', price 12500, colours maroon and cream. Also make formatPrice show thousands separators, so formatPrice(12500) is 'Rs 12,500' and formatPrice(850) stays 'Rs 850'.",
+  "needs": ["node"]
+}

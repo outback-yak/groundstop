@@ -1,0 +1,5 @@
+{
+  "title": "Harden a tool-argument normaliser",
+  "prompt": "normalizeArgs in args.mjs should also treat placeholder strings with surrounding spaces (like ' None ') and empty or blank strings as missing, and convert negative integers like '-5' to numbers. Fix it. The tests in args.test.mjs must keep passing; you may add more.",
+  "needs": ["node"]
+}

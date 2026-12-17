@@ -1,0 +1,4 @@
+{
+  "title": "Rename a function across files",
+  "prompt": "Rename fetch_rows to load_rows everywhere in this project: the definition, imports, calls, docstrings and notes. Nothing else should change."
+}
