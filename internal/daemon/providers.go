@@ -318,7 +318,9 @@ func (d *Daemon) handleProviderStart(w http.ResponseWriter, r *http.Request, p p
 	if st.State == modelrunner.Starting {
 		d.log.Info("model server started", "provider", p.Name, "pid", st.PID)
 	}
-	writeJSON(w, http.StatusOK, d.describe(r.Context(), p, list, false))
+	// With the detail: a server that fails at once may have stopped by now,
+	// and then this answer is the one that says why.
+	writeJSON(w, http.StatusOK, d.describe(r.Context(), p, list, true))
 }
 
 // maxLogRead is the most of a server's output one answer carries.
