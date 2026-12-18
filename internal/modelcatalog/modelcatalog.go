@@ -95,6 +95,9 @@ type Server struct {
 	// BudgetField is the request field in which this server takes a
 	// thinking budget, or "".
 	BudgetField string
+	// TextOnly says the server reads no images, whatever the model can do:
+	// it was started without the model's vision tower.
+	TextOnly bool
 }
 
 // PiModel returns the entry for the model in pi's format, as the one model
@@ -107,7 +110,7 @@ func (e Entry) PiModel(id string, s Server) map[string]any {
 		window = s.ContextWindow
 	}
 	input := []string{"text"}
-	if e.Images {
+	if e.Images && !s.TextOnly {
 		input = append(input, "image")
 	}
 	out := map[string]any{"id": id, "name": id, "contextWindow": window, "maxTokens": e.MaxOutputTokens, "input": input}

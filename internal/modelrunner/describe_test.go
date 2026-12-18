@@ -37,6 +37,20 @@ func TestDescribe(t *testing.T) {
 			},
 			modelcatalog.Server{ContextWindow: 262144, BudgetField: "thinking_budget_tokens"},
 		},
+		"llama-server with the vision tower": {
+			map[string]string{
+				"/v1/models": `{"data":[{"id":"qwen4-35b-a3b","owned_by":"llamacpp"}]}`,
+				"/props":     `{"default_generation_settings":{"n_ctx":131072},"modalities":{"vision":true,"audio":false}}`,
+			},
+			modelcatalog.Server{ContextWindow: 131072, BudgetField: "thinking_budget_tokens"},
+		},
+		"llama-server without the vision tower": {
+			map[string]string{
+				"/v1/models": `{"data":[{"id":"qwen4-35b-a3b","owned_by":"llamacpp"}]}`,
+				"/props":     `{"default_generation_settings":{"n_ctx":65536},"modalities":{"vision":false,"audio":false}}`,
+			},
+			modelcatalog.Server{ContextWindow: 65536, BudgetField: "thinking_budget_tokens", TextOnly: true},
+		},
 		"a server that says nothing": {
 			map[string]string{"/v1/models": `{"data":[{"id":"m"}]}`},
 			modelcatalog.Server{},

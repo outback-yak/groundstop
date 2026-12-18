@@ -1,9 +1,10 @@
 ---
 title: Your own model or model server
-description: Add a model from Hugging Face, point Groundstop at a model server you run, choose which model a sandbox uses, and what to do on a Mac with 16 or 24 GB.
+description: Add a model from Hugging Face, point Groundstop at a model server you run, choose which model a sandbox uses, and what to do on a Mac with 16 GB.
 ---
 
-A sandbox's agent needs a model to talk to. Two are built in, both large. This page is for
+A sandbox's agent needs a model to talk to. Three are built in, one model at three sizes for
+Macs from 24 GB up, and `groundstop setup` picks the one that suits yours. This page is for
 everything else: another model from Hugging Face, or a model server you already run.
 
 Two words first. A **recipe** describes one model that Groundstop downloads and serves: its
@@ -114,10 +115,11 @@ named in `config.toml` in the state directory:
 default = "qwen4"
 ```
 
-## On a Mac with 16 or 24 GB
+## On a Mac with 16 GB
 
-Nothing built in fits, and the built-in recipes are the only models this project has tuned.
-Both ways above work on such a Mac, and both leave the choice of model to you:
+Nothing built in fits: the smallest built-in model needs 24 GB. The built-in recipes are the
+only models this project has tuned. Both ways above work on such a Mac, and both leave the
+choice of model to you:
 
 - **Add a smaller GGUF model.** `groundstop model add <owner/repo>` picks the largest
   quantization that fits your memory and refuses when none does; `--context` and `--lanes` make

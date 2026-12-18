@@ -89,7 +89,12 @@ type Recipe struct {
 	URL string `toml:"url" json:"url,omitempty"`
 	// Memory is what serving the model takes, in bytes, when it was
 	// measured; else it is estimated (MemoryBytes).
-	Memory int64     `toml:"memory" json:"memory,omitempty"`
+	Memory int64 `toml:"memory" json:"memory,omitempty"`
+	// Prefer orders the models "groundstop setup" chooses from: of those
+	// that leave a computer room for sandboxes, the highest is suggested.
+	// The built-in recipes use it to say which is the better model; without
+	// it the one that takes more memory is taken to be.
+	Prefer int       `toml:"prefer" json:"prefer,omitempty"`
 	Files  []FileRef `toml:"file" json:"files"`
 	Serve  Serve     `toml:"serve" json:"serve"`
 	Shape  Shape     `toml:"shape" json:"shape"`
@@ -316,21 +321,21 @@ func (r *Recipe) AgentEntry() (modelcatalog.Entry, error) {
 	return e, nil
 }
 
-// MemoryBytes estimates what serving the recipe takes: the files, the KV
-// pool and a margin for compute buffers. A measured footprint wins.
+// MemoryBytes is what serving the recipe takes: the recipe's own figure
+// when it has one, else an estimate from the files, the KV pool and a
+// margin for compute buffers. A measurement only ever raises it.
 func (r *Recipe) MemoryBytes() int64 {
-	// macOS's footprint leaves out some of what Metal holds (17 GB
-	// measured where the GPU held ~25 GB for Qwen4), so a measurement only
-	// ever raises the recipe's figure.
+	// macOS's footprint leaves out model files that are mapped and handed
+	// to the GPU as they are, which is how llama.cpp holds its weights
+	// (2.5 GB of footprint where the server held 16.9 GB, for Qwen4 at
+	// 2 bits). So a measurement never replaces the figure or the
+	// estimate; it raises them when a runtime holds more than they say.
 	measured := int64(0)
 	if r.Measured != nil {
 		measured = r.Measured.FootprintBytes
 	}
 	if r.Memory > 0 {
 		return max(r.Memory, measured)
-	}
-	if measured > 0 {
-		return measured
 	}
 	var n int64
 	for _, f := range r.Files {
@@ -340,7 +345,7 @@ func (r *Recipe) MemoryBytes() int64 {
 		perToken := float64(r.Shape.KVBytesPerTokenF16) * kvRatio(r.Serve.KV)
 		n += int64(perToken * float64(r.Serve.Pool))
 	}
-	return n + 1<<30
+	return max(n+1<<30, measured)
 }
 
 func kvRatio(kv string) float64 {
@@ -577,10 +582,11 @@ func Encode(r *Recipe) ([]byte, error) {
 		Note    string `toml:"note,omitempty"`
 		Model   string `toml:"model"`
 		Runtime string `toml:"runtime"`
-		Port    int    `toml:"port,omitempty"`
+		Port    int    `toml:"port,omitzero"`
 		URL     string `toml:"url,omitempty"`
-		Memory  int64  `toml:"memory,omitempty"`
-	}{r.ID, r.Label, r.Note, r.Model, r.Runtime, r.Port, r.URL, r.Memory}
+		Memory  int64  `toml:"memory,omitzero"`
+		Prefer  int    `toml:"prefer,omitzero"`
+	}{r.ID, r.Label, r.Note, r.Model, r.Runtime, r.Port, r.URL, r.Memory, r.Prefer}
 	if err := enc.Encode(head); err != nil {
 		return nil, err
 	}

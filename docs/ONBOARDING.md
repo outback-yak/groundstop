@@ -7,8 +7,8 @@ same on its Welcome page; `groundstop doctor` is for when something is broken.
 ## What it has to do
 
 A new user has four things to get right before anything works: a daemon that runs, a virtual
-machine engine that is built from source, a model of 37 GB that has to fit in memory beside the
-sandboxes, and a first sandbox. Each was a command of its own, found by reading the README.
+machine engine with its agent and base disk, a model of 25 to 38 GB that has to fit in memory
+beside the sandboxes, and a first sandbox. Each was a command of its own, found by reading the README.
 Onboarding makes that one command, which:
 
 - **says where the computer stands** before it changes anything, one line per step;
@@ -26,7 +26,7 @@ Onboarding makes that one command, which:
 
 | | Step | Done when | Command that does it |
 |---|---|---|---|
-| 1 | This computer | Always, unless the platform has no virtual machine driver, which stops here. Memory, free disk, whether `groundstop` is on the `PATH`, and (when the engine is missing) git and Rust's cargo are shown as warnings. | |
+| 1 | This computer | Always, unless the platform has no virtual machine driver, which stops here. Memory, free disk and whether `groundstop` is on the `PATH` are shown as warnings; so are git and Rust's cargo when the engine is missing and this binary came from a checkout, which builds it from source (a release ships the engine). | |
 | 2 | The daemon | It runs, as a login service or in a terminal, on this build. | `groundstop start` |
 | 3 | What sandboxes run on | The engine, the agent and the base disk are installed. | `groundstop start` |
 | 4 | A model | A model server answers: one Groundstop started, or one of the user's. | `groundstop model pull <id>`, `groundstop model start <id>` |
@@ -61,23 +61,27 @@ Package `onboard` decides, from figures only:
   model leaves of that is for sandboxes: about 0.4 GB each when idle, 1.6 GB with the browser
   open, 2.6 GB at the most with the default setting (measured; README, "Memory").
 - A model is **usable** when it starts and leaves room for one sandbox at its most, and
-  **comfortable** when it leaves room for four.
+  **comfortable** when it leaves room for two.
 - The order of preference: a model that is running; one whose files are here; one whose download
   fits on the disk with 10 GB to spare; a comfortable one before a usable one; the default before
-  the others; the larger before the smaller.
+  the others; then the one its recipe prefers most (`prefer`), which is how the built-in recipes
+  say that 4 bits are better than 2; the larger before the smaller.
 - A download that does not fit on the disk is never started. Setup says how much to free.
 - When nothing fits, the advice says so and names the two ways on: `groundstop model add` for a
   smaller model, or `groundstop provider add` for a server the user runs.
 
 | Mac sold with | Suggested | Room for sandboxes |
 |---|---|---|
-| 16 or 24 GB | none built in | |
-| 32 GB | `qwen4` | one |
-| 48 GB | `qwen4` | seven |
+| 16 GB | none built in | |
+| 24 GB | `qwen4-iq2xs` | one |
+| 32 GB | `qwen4-iq2xs` | four |
+| 36 GB | `qwen4-iq2xs` | six |
+| 48 GB | `qwen4` | three |
 | 64 GB | `qwen4s` | seven |
 | 96 GB | `qwen4s` | eighteen |
 
-These are sums on the models' figures (`qwen4s` as measured when served, 40 GB), tested in
+These are sums on the recipes' figures, each measured as the memory its server held on an M2 Max
+([research/qwen4-memory-2026-12-18.md](research/qwen4-memory-2026-12-18.md)), tested in
 `internal/onboard`, not runs on such Macs.
 
 ## What the user reads
@@ -122,20 +126,22 @@ not. The steps of setup are made of the doctor's checks, so the two never disagr
 
 ## Not built, and open
 
-- **A model for small Macs.** Nothing built in fits 16 or 24 GB, which is where most new users
-  are. The advice is made of the recipes' own figures, so a built-in recipe that fits there
-  becomes the suggestion without any change here. What such a recipe needs first: files that run
-  on the GPU as published, a runtime Groundstop can install, and an agent run that shows it calls
-  tools reliably.
+- **A model for a Mac with 16 GB.** The smallest built-in model, Qwen4-35B-A3B at 2 bits, needs
+  24 GB. The advice is made of the recipes' own figures, so a built-in recipe that fits 16 GB
+  becomes the suggestion there without any change here. What such a recipe needs first: files
+  that run on the GPU as published, a runtime Groundstop can install, and an agent run that
+  shows it calls tools reliably.
+- **Recipes do not adapt to the computer.** Each built-in recipe is sized for one size of Mac,
+  so a 32 GB Mac gets the layout that fits 24 GB.
 - **Sandboxes are not counted when a model starts.** The advice counts them; the daemon's check
   does not, so a second model can still be started into memory that sandboxes use.
 - **A public documentation site** is built but published nowhere: `site/`, an Astro Starlight
   project that makes its reference pages from `README.md`, `docs/` and the help topics on every
   build, so they cannot drift (`site/README.md`). It needs Node 22 to build. The Welcome page
   stays in the binary: it shows this computer's state, which a static site cannot.
-- **Installing without a Go toolchain.** There are no prebuilt binaries yet, and the engine is
-  built from source with cargo. A release with binaries, and an engine that is downloaded, would
-  remove both requirements from step 1.
+- **A checkout still builds the engine.** A release ships the binary and the engine, so the
+  installer needs no Go, git or Rust. A binary built from a checkout has no engine beside it and
+  builds one from source with cargo.
 - **`groundstop` with no arguments** prints the usage. On a computer that is not set up, it could
   print the steps instead.
 - **Doctor**: named subsets of checks, and a verbose form for bug reports.

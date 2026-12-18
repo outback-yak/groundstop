@@ -126,11 +126,20 @@ func (m *machine) guestModels(ctx context.Context) (models, settings string, err
 }
 
 // withServer fits a model entry in pi's format to the server that answers:
-// the server's context when it is the smaller one, and its budget field
-// where the entry names one.
+// the server's context when it is the smaller one, no images when the
+// server reads none, and its budget field where the entry names one.
 func withServer(model map[string]any, s modelcatalog.Server) map[string]any {
 	if window, ok := model["contextWindow"].(float64); ok && s.ContextWindow > 0 && float64(s.ContextWindow) < window {
 		model["contextWindow"] = s.ContextWindow
+	}
+	if input, ok := model["input"].([]any); ok && s.TextOnly {
+		kept := make([]any, 0, len(input))
+		for _, kind := range input {
+			if kind != "image" {
+				kept = append(kept, kind)
+			}
+		}
+		model["input"] = kept
 	}
 	if compat, ok := model["compat"].(map[string]any); ok && s.BudgetField != "" {
 		if _, names := compat["thinkingTokenBudgetField"]; names {

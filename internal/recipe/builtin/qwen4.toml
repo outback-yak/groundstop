@@ -1,9 +1,10 @@
 id = "qwen4"
 label = "Qwen4-35B-A3B Q4 · llama.cpp"
-note = "The recommended one. Unsloth's 4-bit dynamic quant (attention and shared experts at 8 bits), within noise of 8-bit on Unsloth's tests, with its vision tower: reads images. 8 lanes sharing 2 x 262k tokens."
+note = "For a Mac with 48 GB. Unsloth's 4-bit dynamic quant (attention and shared experts at 8 bits), within noise of 8-bit on Unsloth's tests, with its vision tower: reads images. 3 lanes sharing 131,072 tokens. With 64 GB or more, qwen4s serves the same files faster and with more context."
 model = "qwen4-35b-a3b"
 runtime = "llama.cpp"
-memory = 25618389344   # measured 2026-12-08
+prefer = 20
+memory = 35190000000   # wired, measured 2026-12-18 on an M2 Max after a 34k-token prompt and an image
 # Pinned to Unsloth's 2026-12-04 upload, the files this project measured. Unsloth re-uploaded
 # shard 1 on 2026-12-07 with Qwen's official MTP update; a user recipe can move to it.
 
@@ -32,10 +33,10 @@ size = 899283200
 sha256 = "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
 
 [serve]
-context = 262144   # per lane; the model is trained to 1M
-lanes = 8          # 8 lanes sharing 2 x 262k: agents and sub-agents never pick a slot
-pool = 524288      # 2 x 400k ran out of Metal memory on the
-                   # first request with b13026, alone on the GPU (2026-12-15); 524k is 12-05's layout
+context = 131072   # per lane; the model is trained to 1M, memory is what limits it here
+lanes = 3          # two agents and a third request, such as a sandbox's naming
+pool = 131072      # the lanes share it. Memory grows faster than the pool: 8 lanes sharing
+                   # 524,288 tokens wired 71.5 GB (docs/research/qwen4-memory-2026-12-18.md)
 kv = "f16"         # q8_0 KV slows decode at depth (measured on Qwen3.8)
 draft = "mtp"      # the MTP head inside shard 1
 draft_max = 2      # Unsloth's best depth

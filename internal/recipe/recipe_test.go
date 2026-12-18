@@ -76,7 +76,7 @@ func TestBuiltinCommands(t *testing.T) {
 	q := argv(t, s, "qwen4")
 	for _, seq := range [][]string{
 		{"--alias", "qwen4-35b-a3b"}, {"--port", "8181"}, {"-ctk", "f16", "-ctv", "f16"},
-		{"-c", "524288", "-np", "8", "--kv-unified", "--kv-unified-per-slot", "262144", "--cache-ram", "0"},
+		{"-c", "131072", "-np", "3", "--kv-unified", "--kv-unified-per-slot", "131072", "--cache-ram", "0"},
 		{"--spec-type", "draft-mtp,ngram-mod", "--spec-draft-n-max", "2", "--spec-draft-sampling", "probabilistic"},
 		{"-ub", "2048", "-b", "4096"}, {"--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU"},
 		{"--temp", "1", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"},
@@ -90,6 +90,24 @@ func TestBuiltinCommands(t *testing.T) {
 	}
 	if !strings.HasSuffix(q[2], "weights/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf") {
 		t.Errorf("model %s", q[2])
+	}
+
+	// The 2-bit model for small Macs: two lanes sharing one conversation's
+	// worth of context, and no vision tower.
+	small := argv(t, s, "qwen4-iq2xs")
+	for _, seq := range [][]string{
+		{"--alias", "qwen4-35b-a3b"}, {"-c", "65536", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "65536", "--cache-ram", "0"},
+		{"--spec-type", "draft-mtp,ngram-mod"}, {"--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU"},
+	} {
+		if !has(small, seq...) {
+			t.Errorf("qwen4-iq2xs lacks %v:\n%v", seq, small)
+		}
+	}
+	if has(small, "--mmproj") || has(small, "-ub", "2048") {
+		t.Errorf("qwen4-iq2xs is served with a vision tower:\n%v", small)
+	}
+	if !strings.HasSuffix(small[2], "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf") {
+		t.Errorf("model %s", small[2])
 	}
 
 	sp := argv(t, s, "qwen4s")
@@ -548,5 +566,147 @@ func TestBrokenRuntimeFileHidesNothingElse(t *testing.T) {
 	}
 	if _, err := s.Runtimes().Find("mine"); err != nil {
 		t.Errorf("finding the good runtime: %v", err)
+	}
+}
+
+// llama-server's host prompt cache is off with one lane as with several,
+// unless the recipe sets one: it is 8 GiB that no figure counts, and it
+// hands one conversation's prompt to another.
+func TestLlamaPromptCacheIsOff(t *testing.T) {
+	rt := llamaCPP()
+	build := func(extra ...string) []string {
+		r := &Recipe{ID: "one", Model: "m", Runtime: "llama.cpp",
+			Files: []FileRef{{Role: "model", Repo: "o/r", Path: "m.gguf", Size: 1, SHA256: strings.Repeat("a", 64)}},
+			Serve: Serve{Extra: extra}}
+		if err := r.Validate(rt); err != nil {
+			t.Fatal(err)
+		}
+		argv, err := rt.Build(BuildInput{Root: "/rt", Recipe: r, Port: 8181, Weights: func(f FileRef) string { return "/w/" + f.Path }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return argv
+	}
+	if one := build(); !has(one, "-c", "32768", "--cache-ram", "0") {
+		t.Errorf("one lane keeps a host prompt cache:\n%v", one)
+	}
+	own := build("--cache-ram", "1024")
+	if !has(own, "--cache-ram", "1024") || has(own, "--cache-ram", "0") {
+		t.Errorf("the recipe's own prompt cache was not kept:\n%v", own)
+	}
+}
+
+// A measured footprint leaves out weights the runtime maps, so it raises
+// a recipe's memory and never lowers it.
+func TestMeasurementNeverLowersMemory(t *testing.T) {
+	r := &Recipe{Files: []FileRef{{Size: 12_000_000_000}}, Serve: Serve{Pool: 65536, KV: "f16"}, Shape: Shape{KVBytesPerTokenF16: 20480}}
+	estimate := r.MemoryBytes()
+	if estimate < 12_000_000_000+65536*20480 {
+		t.Fatalf("estimate %d leaves out the files or the KV pool", estimate)
+	}
+	r.Measured = &Measured{FootprintBytes: 2_500_000_000}
+	if got := r.MemoryBytes(); got != estimate {
+		t.Errorf("a footprint of 2.5 GB lowered the estimate from %d to %d", estimate, got)
+	}
+	r.Measured.FootprintBytes = estimate + 1
+	if got := r.MemoryBytes(); got != estimate+1 {
+		t.Errorf("a larger footprint did not raise the estimate: %d", got)
+	}
+	r.Memory, r.Measured.FootprintBytes = 16_920_000_000, 2_500_000_000
+	if got := r.MemoryBytes(); got != 16_920_000_000 {
+		t.Errorf("the recipe's own figure became %d", got)
+	}
+}
+
+// A runtime file with like = "llama.cpp" is another build of llama-server:
+// the built-in arguments and allowed flags, with the user's program, and
+// trusted like any program of the user's.
+func TestRuntimeLikeLlamaCPP(t *testing.T) {
+	s := tempStore(t)
+	os.MkdirAll(s.RecipeDir(), 0o700)
+	rtDir := filepath.Join(s.State, "runtimes")
+	os.MkdirAll(rtDir, 0o700)
+	prog := filepath.Join(t.TempDir(), "my-llama-server")
+	os.WriteFile(prog, []byte("#!/bin/sh\n"), 0o755)
+	os.WriteFile(filepath.Join(rtDir, "llama-next.toml"), []byte(fmt.Sprintf("like = \"llama.cpp\"\nprogram = %q\n", prog)), 0o600)
+	text := fmt.Sprintf("id = \"big\"\nmodel = \"big\"\nruntime = \"llama-next\"\n[[file]]\nrole = \"model\"\nrepo = \"org/big\"\npath = \"m.gguf\"\nsize = 5\nsha256 = %q\n"+
+		"[serve]\ncontext = 4096\nlanes = 2\npool = 4096\ndraft = \"mtp\"\nngram = true\nextra = [\"--no-mmap\"]\n", sha([]byte("12345")))
+	os.WriteFile(filepath.Join(s.RecipeDir(), "big.toml"), []byte(text), 0o600)
+
+	r, err := s.Find("big")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, why := s.Provider(r, 8181)
+	if !strings.Contains(why, "not trusted") || len(p.Command) != 0 {
+		t.Fatalf("a program of the user's ran before it was trusted: %q %v", why, p.Command)
+	}
+	rt, err := s.Runtimes().Find("llama-next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Runtimes().TrustRuntime(rt); err != nil {
+		t.Fatal(err)
+	}
+	p, why = s.Provider(r, 8181)
+	if why != "" {
+		t.Fatal(why)
+	}
+	if p.Command[0] != prog {
+		t.Errorf("program %s, want %s", p.Command[0], prog)
+	}
+	for _, seq := range [][]string{
+		{"--alias", "big"}, {"-c", "4096", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "4096", "--cache-ram", "0"},
+		{"--spec-type", "draft-mtp,ngram-mod"}, {"--no-mmap"},
+	} {
+		if !has(p.Command, seq...) {
+			t.Errorf("lacks %v:\n%v", seq, p.Command)
+		}
+	}
+
+	// It takes llama.cpp's arguments as they are, and names nothing else.
+	for name, body := range map[string]string{
+		"args.toml":   fmt.Sprintf("like = \"llama.cpp\"\nprogram = %q\nargs = [\"{model}\"]\n", prog),
+		"splash.toml": fmt.Sprintf("like = \"splash-m1\"\nprogram = %q\n", prog),
+	} {
+		os.WriteFile(filepath.Join(rtDir, name), []byte(body), 0o600)
+	}
+	_, unusable, err := s.Runtimes().Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unusable["args"] == nil || unusable["splash"] == nil {
+		t.Errorf("runtime files that should be refused: %v", unusable)
+	}
+}
+
+// The recipes the documentation hands out (docs/recipes) are valid for the
+// runtime they name: "llama-next" is a build of llama.cpp of the user's.
+func TestDocumentedRecipes(t *testing.T) {
+	files, err := filepath.Glob("../../docs/recipes/*.toml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no documented recipes: %v", err)
+	}
+	for _, path := range files {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := Parse(b)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		if r.ID+".toml" != filepath.Base(path) {
+			t.Errorf("%s: its id is %q", path, r.ID)
+		}
+		rt := llamaCPP()
+		rt.Name = r.Runtime
+		if err := r.Validate(rt); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+		if r.Memory <= 0 || len(r.Agent) == 0 {
+			t.Errorf("%s: a documented recipe says what it takes and what the agent is told", path)
+		}
 	}
 }

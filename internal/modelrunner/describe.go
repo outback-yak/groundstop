@@ -14,14 +14,15 @@ import (
 const maxDescribeBytes = 1 << 20
 
 // Describe asks a model server on this computer what the model catalog
-// cannot know: the context it was started with, and the request field in
-// which it takes a thinking budget. Servers differ in both, and the same
-// model is served by more than one of them:
+// cannot know: the context it was started with, the request field in
+// which it takes a thinking budget, and whether it was started without the
+// model's vision tower. Servers differ in these, and the same model is
+// served by more than one of them:
 //
 //   - Splash names itself as the owner of its models, says their context
 //     in context_length, and reads thinking_token_budget;
 //   - llama.cpp's llama-server says the context of a slot in /props, and
-//     reads thinking_budget_tokens.
+//     there whether it reads images, and reads thinking_budget_tokens.
 //
 // What a server does not say stays zero, and the caller keeps the
 // catalog's figures. The caller must never use it on a remote provider.
@@ -61,10 +62,16 @@ func Describe(ctx context.Context, baseURL, model string) modelcatalog.Server {
 		Settings struct {
 			NCtx int `json:"n_ctx"`
 		} `json:"default_generation_settings"`
+		Modalities *struct {
+			Vision bool `json:"vision"`
+		} `json:"modalities"`
 	}
 	if getJSON(ctx, base+"/props", &props) && props.Settings.NCtx > 0 {
 		out.ContextWindow = props.Settings.NCtx
 		out.BudgetField = "thinking_budget_tokens"
+		// A recipe may serve a model that reads images without its vision
+		// tower, to save memory. The agent must not be told otherwise.
+		out.TextOnly = props.Modalities != nil && !props.Modalities.Vision
 	}
 	return out
 }

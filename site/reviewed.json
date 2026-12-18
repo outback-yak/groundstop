@@ -1,27 +1,27 @@
 {
 	"index": {
-		"README.md#Requirements": "6852323fb1c7c014",
-		"README.md#Not built yet": "b99238f4e9c445c6"
+		"README.md#Requirements": "c62d0f4fe7f70297",
+		"README.md#Not built yet": "16ca8c30ca2a9c13"
 	},
 	"start/first-sandbox": {
-		"README.md#Quick start": "df6447b03dca67cf",
-		"docs/ONBOARDING.md#The steps": "cea6a27afbe9be09",
+		"README.md#Quick start": "bbb0e1640cce5727",
+		"docs/ONBOARDING.md#The steps": "4ed91c360a1e7451",
 		"internal/onboard/report.go#FirstTask": "191de6d899715e9c"
 	},
 	"guides/sandbox-file": {
 		"internal/cli/topics.go#extendText": "3dbfdc749582eda9",
 		"docs/SPEC.md#4. The sandbox file": "cd8feae1df2f9fe1",
 		"docs/SPEC.md#7. Network": "863ca746872a0e87",
-		"docs/SPEC.md#18. What this implementation does not do yet": "e9355fbe5ab20ad6"
+		"docs/SPEC.md#18. What this implementation does not do yet": "48223673e9556419"
 	},
 	"guides/your-own-model": {
 		"internal/cli/topics.go#extendText": "3dbfdc749582eda9",
 		"docs/MODELS.md#Getting a model": "5547ad0d21b0f34e",
 		"docs/MODELS.md#Adding a model from Hugging Face": "cd3565d7cdedc984",
 		"docs/MODELS.md#Checking a model": "7dafa4c5731e3939",
-		"docs/MODELS.md#Which model a sandbox uses": "978278c0b67a2bc9",
+		"docs/MODELS.md#Which model a sandbox uses": "e38837f4f5380028",
 		"docs/MODELS.md#Recipes and providers": "60b4cc0ef508af54",
-		"docs/MODELS.md#A smaller Mac": "dc01b65cef527b5d"
+		"docs/MODELS.md#A smaller Mac": "24e51eb914407edb"
 	},
 	"guides/instructions-and-skills": {
 		"internal/cli/topics.go#extendText": "3dbfdc749582eda9",
@@ -30,8 +30,8 @@
 	},
 	"guides/base-disk": {
 		"internal/cli/topics.go#extendText": "3dbfdc749582eda9",
-		"internal/cli/cli.go#imageUsage": "ad4846d67d803b1f",
-		"README.md#Real sandboxes: the `gondolin` driver": "f27577a863021be4"
+		"internal/cli/cli.go#imageUsage": "0f8edae85ec77a33",
+		"README.md#Real sandboxes: the `gondolin` driver": "67a91c9c021a6a85"
 	},
 	"guides/troubleshooting": {
 		"docs/ONBOARDING.md#When something is broken": "c5fffa692ee56f06",

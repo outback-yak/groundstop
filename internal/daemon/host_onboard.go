@@ -226,7 +226,7 @@ func (d *Daemon) onboardModels(ctx context.Context) ([]onboard.Model, error) {
 		recipes[m.Recipe.ID] = true
 		o := onboard.Model{
 			ID: m.Recipe.ID, Label: m.Recipe.Label, Bytes: m.Bytes, MemoryBytes: m.Memory,
-			Builtin: m.Recipe.Source == "builtin", Default: m.Provider.Default,
+			Builtin: m.Recipe.Source == "builtin", Default: m.Provider.Default, Prefer: m.Recipe.Prefer,
 			Installed: m.Provider.Installed && m.Verified,
 			Ready:     m.Provider.State == modelrunner.Ready || m.Provider.State == modelrunner.External,
 		}

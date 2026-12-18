@@ -136,7 +136,7 @@ Groundstop does not claim to stop a hypervisor zero-day. It claims to make one t
 | Using a package registry as a side channel: which packages are asked for, and when, carries information out; a package brings code or instructions in. | Off unless turned on; registries answer `GET` and `HEAD` only outside `open`; the warning is shown wherever the option is turned on and when a sandbox file asks for it (SPEC 7.2). | by design, warned; download-only is decided in `internal/gateway` and tested; first measured against a real registry on 2026-11-26 ([research log](research/findings-and-measurements.md)) |
 | Sending data out while the network is open. | Accepted: `open` means anything in the workspace can leave (section 7). Sealed is the default, moving to open is confirmed, and every request is recorded, so the user can see afterwards where requests went. | by design |
 | Attempts that leave no trace. | Record dropped non-HTTP traffic too; record the final outcome. | **open**: traffic the engine drops (raw TCP, UDP, DNS) is not recorded. The red-team pass also found blocked requests recorded as allowed; the driver now resolves a name before it records the decision, so a name that leads to a private address is recorded as denied (by reading; not yet probed) |
-| Hiding one request among thousands of ordinary ones, or making the record too large to keep or read. | Exact counts per host for the sandbox's life; the record paged and filtered by outcome and host; requests counted on the step that made them; nothing returns the whole record at once (SPEC 7.1). | built: exact totals in `state.json`, the record paged and filtered by outcome and host (tested end to end); per-host counts are read from the event log and reach back only as far as it does; not tested as a defence |
+| Hiding one request among thousands of ordinary ones, or making the record too large to keep or read. | Exact counts per host for the sandbox's life; the record paged and filtered by outcome and host; requests counted on the step that made them; nothing returns the whole record at once (SPEC 7.3). | built: exact totals in `state.json`, the record paged and filtered by outcome and host (tested end to end); per-host counts are read from the event log and reach back only as far as it does; not tested as a defence |
 
 ### B3. Model calls
 
@@ -145,7 +145,7 @@ Groundstop does not claim to stop a hypervisor zero-day. It claims to make one t
 | Making the model server fetch a URL or open a file named in a request (an image link), giving the guest a way out and a way in. | Media inline only; schema allow-list; forward the gateway's own serialisation (SPEC 8). | **fixed**: found on a vision server, link reached loopback and the internet; the check is `gateway.CheckModelBody`, tested |
 | A request the gateway and the server read differently (duplicate keys, odd encodings). | Forward only the re-serialised object. | fixed with the above |
 | Reaching other endpoints of the model server: slots, properties, the web page. | Exact method and path list; the server's address is never reachable directly. | held |
-| Learning another sandbox's prompt from shared server state, for example a count of cached prompt tokens in the reply. | Remove such fields, or give each sandbox its own slot with the server's shared host prompt cache off (SPEC 8). A slot alone is not enough: with llama-server's `--cache-ram` pool on, slot 2 reused 51,670 tokens of slot 0's evicted conversation. | **open**: with the server's pool off, 0 tokens were reused across slots (measured 2026-12-04, [research log](research/findings-and-measurements.md)), but Groundstop does not configure the model server's pool. The gateway removes a slot the guest names and assigns none, so sandboxes share whatever slot the server picks, and the fields still reach the guest |
+| Learning another sandbox's prompt from shared server state, for example a count of cached prompt tokens in the reply. | Remove such fields, or give each sandbox its own slot with the server's shared host prompt cache off (SPEC 8). A slot alone is not enough: with llama-server's `--cache-ram` pool on, slot 2 reused 51,670 tokens of slot 0's evicted conversation. | **open**: with the server's pool off, 0 tokens were reused across slots (measured 2026-12-04, [research log](research/findings-and-measurements.md)), and a model Groundstop serves with llama.cpp is started with the pool off (`--cache-ram 0`); a server the user runs is as the user configured it. The gateway removes a slot the guest names and assigns none, so sandboxes share whatever slot the server picks, and the fields still reach the guest |
 | Reaching the model relay (the supervisor's loopback server that makes a sandbox's model calls) other than through the gateway, from the guest or from another process, to make calls in a sandbox's name or past the body check. | The guest never reaches a host address (I1); the relay answers only calls that carry its own random token, which only the driver adds, checks every body itself and allows the same two calls. | built; the model-call probes go through it and the model server sees only checked bodies and none of the relay's headers (`TestBoundaryModelCalls`, `TestModelBodyLimit`) |
 | Starving other sandboxes by holding the server. | Per-sandbox concurrency and token limits. | **open** |
 | Exhausting the supervisor's memory through the relay: it reads each model call's body whole, up to 96 MiB, and the engine lets a guest make many calls at once. | A bound on the calls a sandbox makes at a time, and on what they hold (I8). | **fixed** 2026-12-17 (found by the audit, by reading; not measured): a sandbox has at most 32 model calls in flight and at most 192 MiB of their request bodies in memory; a call over either is answered 429 and recorded, and fits again when another has ended (`TestRelayBounds`). The bound is on the bodies as received: checking one copies it, so the supervisor can hold about twice that for a moment. 32 is more than a model server serves at once, so this does not keep one sandbox from holding the server (the row above) |
@@ -205,7 +205,7 @@ Groundstop does not claim to stop a hypervisor zero-day. It claims to make one t
 |---|---|---|
 | Script injection through agent text, file names or requested URLs shown in the web app. | Escape everything; render text as text; content security policy. | held (review found no injection point) |
 | Text that stops the page from rendering, hiding an agent from the user. | Tolerate any string and any type in guest fields. | **open** (found by reading) |
-| A link in agent text that carries workspace data in its address. | Show the full destination before opening (SPEC 9). | **open** |
+| A link in agent text that carries workspace data in its address. | Show the full destination before opening (SPEC 9). | built in the web app, more strictly: agent text never becomes a link, and addresses in it stay plain text. A terminal that turns addresses into links is not covered |
 | A second agent reading guest text through the command line and obeying it. | Guest text sits in fields marked untrusted (SPEC 9, 10). | **open** |
 | A sandbox name that reads as Groundstop's own words ("Checked: safe to apply"), shown in lists, the first line `groundstop` prints and notifications, made by a guest or by a model fed guest text. | A name comes from the sandbox file, the user, or a model call the host makes from the user's task alone; the call never passes through the guest and is recorded with its text; the answer is checked as a sandbox file's name is (SPEC 8.1). | built: names come from the sandbox file, a rename, the words of the task or first message, or the sandbox's own model asked by the daemon with the user's text and the folder's name only; the answer is checked, a hex-only one refused, and the call recorded as a host `model.call` (`TestSandboxDefaultNames`, `TestSandboxRename`, `TestSandboxModelNames`, `TestCleanName`). The user's task can still steer the model's title, which is the user's own text |
 
@@ -287,8 +287,9 @@ In place today:
 
 Intended, and not in place:
 
-- **Continuous integration.** The workflow in `.github/workflows` has not run yet, and it does
-  not run the suites that need a virtual machine, so the canary is not part of it.
+- **Continuous integration for the boundary.** The workflow in `.github/workflows` runs the
+  format check, `go vet`, the tests and the cross-builds on every push and pull request. It
+  does not run the suites that need a virtual machine, so the canary is not part of it.
 - **Fuzzing for the rest of what parses guest bytes:** the gateway's decision and its model
   request check, the reader of the engine's messages, the archive a guest hands back, and the
   adapter that reads the agent's output.
@@ -306,11 +307,12 @@ Intended, and not in place:
 1. What the audit of 2026-12-17 found and is still open: the web app's session on other
    loopback ports, which needs a session that is not a cookie alone (B6), and names of host
    configuration for the held list (B4).
-2. Continuous integration that has run, and fuzzing for every parser of guest bytes (section 9).
+2. Continuous integration that runs the virtual machine suites, and fuzzing for every parser of
+   guest bytes (section 9).
 3. Complete network records: traffic the engine drops is recorded too (I9).
 4. Shared model server: remove state-revealing fields, give each sandbox a slot of its own, and
    add per-sandbox limits (I7, I8).
-5. Link handling in agent text (A8, I10).
+5. Link handling in agent text outside the web app (A8, I10).
 6. Least-privilege process for the virtual machine, then a first look at B1.
 
 Done since draft 0.6: git's files in a repository without the name, and a longer list of held

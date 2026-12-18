@@ -72,9 +72,12 @@ type Runtime struct {
 	Arches []string
 	// External is a server the user runs: no program, no files.
 	External bool
-	// User runtimes: the program and its argument template.
+	// User runtimes: the program and its argument template, or Like, the
+	// built-in runtime whose arguments the program takes (another build of
+	// llama.cpp, say).
 	Program string
 	Args    []string
+	Like    string
 	File    string // where it was read from
 	build   func(in BuildInput) ([]string, error)
 }
@@ -193,9 +196,16 @@ func buildLlama(in BuildInput) ([]string, error) {
 		"-m", model, "--alias", r.Model, "--host", "127.0.0.1", "--port", strconv.Itoa(in.Port),
 		"-ngl", "99", "-fa", "on", "-ctk", s.KV, "-ctv", s.KV, "--jinja", "--metrics"}
 	if s.Lanes > 1 {
-		argv = append(argv, "-c", strconv.Itoa(s.Pool), "-np", strconv.Itoa(s.Lanes), "--kv-unified", "--kv-unified-per-slot", strconv.Itoa(s.Context), "--cache-ram", "0")
+		argv = append(argv, "-c", strconv.Itoa(s.Pool), "-np", strconv.Itoa(s.Lanes), "--kv-unified", "--kv-unified-per-slot", strconv.Itoa(s.Context))
 	} else {
 		argv = append(argv, "-c", strconv.Itoa(s.Context))
+	}
+	// llama-server's host prompt cache is off unless the recipe asks for
+	// one. It defaults to 8 GiB of memory that no figure of the recipe
+	// counts, and it hands one conversation's cached prompt to another
+	// (docs/THREAT-MODEL.md, I7), with one lane as with several.
+	if !contains(s.Extra, "--cache-ram") {
+		argv = append(argv, "--cache-ram", "0")
 	}
 	var types []string
 	switch s.Draft {
@@ -320,10 +330,15 @@ func (rt *Runtime) Build(in BuildInput) ([]string, error) {
 	if rt.External {
 		return nil, nil
 	}
-	if rt.IsUser() {
+	if rt.IsUser() && rt.Like == "" {
 		return rt.buildUser(in)
 	}
-	return rt.build(in)
+	argv, err := rt.build(in)
+	if err == nil && rt.IsUser() {
+		// The built-in arguments, given to the user's program.
+		argv[0] = rt.Program
+	}
+	return argv, err
 }
 
 // ---- Runtimes on disk ----
@@ -422,6 +437,7 @@ func readUserRuntime(path string) (*Runtime, error) {
 		Drafts  []string       `toml:"drafts"`
 		Extra   map[string]int `toml:"extra"`
 		Arches  []string       `toml:"arches"`
+		Like    string         `toml:"like"`
 	}
 	meta, err := toml.DecodeFile(path, &f)
 	if err != nil {
@@ -438,6 +454,22 @@ func readUserRuntime(path string) (*Runtime, error) {
 	}
 	if !filepath.IsAbs(f.Program) {
 		return nil, fmt.Errorf("%s: program must be an absolute path", path)
+	}
+	if f.Like != "" {
+		// Another build of a built-in runtime: the same arguments, KV types,
+		// drafts and allowed flags, with this program.
+		if f.Like != "llama.cpp" {
+			return nil, fmt.Errorf("%s: like = %q: only \"llama.cpp\" can be named, for another build of llama-server", path, f.Like)
+		}
+		base := llamaCPP()
+		if len(f.Args) > 0 || len(f.KV) > 0 || len(f.Drafts) > 0 || len(f.Extra) > 0 {
+			return nil, fmt.Errorf("%s: with like = %q the arguments are %s's: leave out args, kv, drafts and extra", path, f.Like, f.Like)
+		}
+		if f.About == "" {
+			f.About = "Your own build of " + base.Name + "."
+		}
+		return &Runtime{Name: f.Name, About: f.About, Program: f.Program, Like: f.Like, KV: base.KV, Drafts: base.Drafts,
+			Extra: base.Extra, Arches: f.Arches, File: path, build: base.build}, nil
 	}
 	if len(f.KV) == 0 {
 		f.KV = []string{"f16"}

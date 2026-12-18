@@ -13,8 +13,8 @@ document describes what the code does.
 
 - A **recipe** is a small file that describes one model: which files it is, where they come from
   and their checksums, which runtime serves it, and with what values.
-- A **runtime** is a program that serves models: llama.cpp, Splash's M1/M2 fork, or `external`
-  for a server you run yourself.
+- A **runtime** is a program that serves models: llama.cpp, Splash's M1/M2 fork, your own build
+  of llama.cpp, or `external` for a server you run yourself.
 - Every recipe is also a **provider** of the same name, so a sandbox uses a recipe's model the
   way it uses any provider.
 
@@ -35,28 +35,42 @@ the memory it needs and the result of its last check.
 
 ## What you need
 
-The two built-in runtimes are builds for macOS on Apple silicon, and both built-in models are
-large. Read this before downloading 37 GB.
+The two built-in runtimes are builds for macOS on Apple silicon. Three models are built in, all
+Qwen4-35B-A3B, one for each size of Mac. Read this before downloading 25 or 37 GB.
 
-| Model | Runtime | Download | Memory when served | Starts on a Mac with | Comfortable with |
+| Model | What it is | Runtime | Download | Memory when served | For a Mac with |
 |---|---|---|---|---|---|
-| `qwen4` | `llama.cpp` | 37.1 GB | about 25.6 GB | 32 GB or more | 48 GB or more |
-| `qwen4s` | `splash-m1` | 37.9 GB | about 40 GB | 48 GB or more, on macOS 26.4 or newer | 64 GB or more |
+| `qwen4-iq2xs` | 2 bits (Unsloth UD-IQ2_XS), text only, 2 lanes sharing 65,536 tokens | `llama.cpp` | 24.5 GB | 16.9 GB | 24, 32 or 36 GB |
+| `qwen4` | 4 bits (Unsloth UD-Q4_K_XL), reads images, 3 lanes sharing 131,072 tokens | `llama.cpp` | 37.1 GB | 35.2 GB | 48 GB |
+| `qwen4s` | the same 4-bit files, reads images, 8 lanes of 400,000 tokens | `splash-m1` | 37.9 GB | 40.4 GB | 64 GB or more, on macOS 26.4 or newer |
 
-- "Starts" is the rule Groundstop applies when a model starts (below): a model may use at most
-  85% of the computer's memory. It is arithmetic on the recipes' figures, not a run on such a
-  Mac.
-- **That rule does not count sandboxes.** At the smallest size a model starts on, about one
-  sandbox fits beside it. "Comfortable" leaves room for several. A sandbox takes from 0.4 GB
-  idle to 2.6 GB at the most with the default setting: the README's "Memory" section has the
-  measurements and a table per size of Mac.
-- `qwen4s`'s recipe says 37.9 GB, the size of its files. Served, it measured 40.2 GB, and
-  `groundstop model check` records what it measures on your computer and uses the larger of the
-  two from then on.
-- **Nothing built in fits a Mac with 16 or 24 GB.** On such a Mac, serve a smaller model: see
-  "A smaller Mac" below.
-- The two recipes are the same model, Qwen4-35B-A3B at 4 bits, and share three of their files,
-  which are stored once. Having both takes 37.9 GB of disk, not 75.
+- **"Memory when served" is measured**: the memory the server kept wired on an M2 Max after a
+  prompt of 34,000 tokens, and an image where the model reads them
+  ([research/qwen4-memory-2026-12-18.md](research/qwen4-memory-2026-12-18.md)). It is each
+  recipe's `memory`.
+- **A model starts when it fits in 85% of the computer's memory** (below). That rule does not
+  count sandboxes. A sandbox takes from 0.4 GB idle to 2.6 GB at the most with the default
+  setting; the README's "Memory" section has the measurements and what each model leaves on
+  each size of Mac.
+- **Which model `groundstop setup` suggests**: of the models that start and leave room for two
+  sandboxes at their most, the one its recipe prefers most (`prefer`); when none leaves room
+  for two, the best that leaves room for one. On 24 GB that is `qwen4-iq2xs` with one sandbox,
+  on 48 GB `qwen4`, from 64 GB `qwen4s`.
+- **On llama.cpp, memory grows faster than the context.** The 4-bit model held 28.7 GB with 2
+  lanes sharing 65,536 tokens, 35.2 GB with 3 lanes sharing 131,072 and 71.5 GB with 8 lanes
+  sharing 524,288. A recipe's layout is fixed: Groundstop does not fit it to the computer. On a
+  Mac with more memory than a recipe was sized for, `groundstop model edit <id>` is where to
+  give it more, and `groundstop model check` then says what it holds.
+- **`qwen4-iq2xs` is served without the vision tower**, which saves 2 GB. The agent is told
+  that the model reads no images, because the model server says so.
+- **The 2-bit model costs effort, not correctness, as far as it was tested.** In the 20-task
+  suite it passed as many tasks as the 4-bit model and wrote 73% more tokens. Runs of hours
+  were not tested. The research record above has the numbers.
+- **Nothing built in fits a Mac with 16 GB.** See "A smaller Mac" below. On 96 GB or more there
+  is a larger model to try: "A bigger Mac".
+- The three recipes share files, which are stored once: the 11.5 GB n-gram table is the same
+  file in every Unsloth quantization, and `qwen4` and `qwen4s` share all but the draft model.
+  All three take 50.9 GB of disk, not 99.
 - A download that would leave less than 2 GiB free on its disk is refused.
 - A measurement on your own computer can raise a recipe's memory figure, never lower it, so
   `model ls` may show more than this table.
@@ -93,7 +107,8 @@ id = "qwen4"
 label = "Qwen4-35B-A3B Q4 · llama.cpp"
 model = "qwen4-35b-a3b"        # the name the server answers to, and agents ask for
 runtime = "llama.cpp"
-memory = 25618389344           # bytes when served, when it was measured
+memory = 35190000000           # bytes when served, as measured
+prefer = 20                    # which model setup suggests: the highest that suits
 
 [[file]]
 role = "model"                 # model, draft, mmproj (a vision tower) or extra
@@ -104,9 +119,9 @@ size = 24719106144
 sha256 = "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
 
 [serve]
-context = 262144               # tokens per lane
-lanes = 8                      # conversations served at once
-pool = 524288                  # tokens the lanes share
+context = 131072               # tokens per lane
+lanes = 3                      # conversations served at once
+pool = 131072                  # tokens the lanes share
 kv = "f16"
 draft = "mtp"
 images = true
@@ -119,6 +134,9 @@ images = true
 - An optional `[agent]` table says what an agent is told about the model, in the keys of the model
   catalog (`context_window`, `max_output_tokens`, `images`, `thinking_budgets`, `pi`). Without
   one, the catalog's entry for `model` is used.
+- `memory` is what serving the model takes, in bytes. Without it Groundstop estimates: the
+  files, the KV cache of the whole pool, and 1 GiB. `prefer` is optional too: a number that
+  orders the models `groundstop setup` chooses from.
 - An optional `port` (1024 to 65535) fixes the port. Without one a recipe gets a port of its own
   between 8180 and 8299, the same each time.
 - A setting the recipe format does not know is an error, so a misspelled one is noticed.
@@ -169,7 +187,18 @@ which `{port}`, `{context}`, `{lanes}`, `{pool}`, `{kv}`, `{served_name}`, `{dra
 filled in from the recipe. It may also list `kv`, `drafts`, `extra` (allowed flags and how many
 values each takes) and `arches`.
 
-Such a file is code, so it runs only after you have looked at it:
+**Another build of llama.cpp** needs no template. A runtime file with `like = "llama.cpp"`
+takes the arguments, KV types, drafts and allowed flags of the built-in `llama.cpp` runtime and
+runs your program with them. It is how a model that needs a newer llama.cpp than the release
+Groundstop installs is served ("A bigger Mac" below):
+
+```toml
+# ~/.local/state/groundstop/runtimes/llama-next.toml
+like = "llama.cpp"
+program = "/Users/you/llama.cpp/build/bin/llama-server"
+```
+
+A runtime file is code, so it runs only after you have looked at it:
 
 ```bash
 groundstop runtime trust <name>
@@ -311,9 +340,10 @@ What limits them is memory:
 - A model that does not fit beside the model servers already running is refused too, with their
   names. `--switch` stops the ones that were started longest ago until it fits; agents using
   those lose their model.
-- What a model "needs" is the recipe's `memory` when it has one, raised by a larger measurement
-  from `model check`. Without either it is an estimate: the files, the KV cache of the whole
-  pool, and 1 GiB.
+- What a model "needs" is the recipe's `memory` when it has one, else an estimate: the files,
+  the KV cache of the whole pool, and 1 GiB. A larger measurement from `model check` raises
+  either; a smaller one changes nothing, because macOS's footprint of a process leaves out
+  model files that llama.cpp maps and hands to the GPU, which is most of what it holds.
 - The rule counts the model servers Groundstop started. It does not count sandboxes
   (`resources.memory` in the sandbox file, `"2G"` each by default) or your other programs.
 
@@ -340,8 +370,10 @@ What the agent is told about its model comes from the recipe's `[agent]` table, 
 catalog in the binary (`internal/modelcatalog`), which knows `qwen4-35b-a3b`, `qwen3.8-27b` and
 `ornith-1.5-122b`: the context window, the longest reply, whether it reads images, how much it
 may think, and how pi asks it to think. When a sandbox starts, the driver also asks the model
-server what it serves (the context it was started with, and which request field carries a
-thinking budget, which differs between llama.cpp and Splash) and uses the smaller context. For
+server what it serves (the context it was started with, which request field carries a thinking
+budget, which differs between llama.cpp and Splash, and whether llama.cpp was started without
+the vision tower). It uses the smaller context, and tells the agent that a server without the
+vision tower reads no images. For
 Qwen4-35B-A3B the catalog says 400,000 tokens of context and up to 25,000 tokens of thinking per
 turn at the highest level.
 
@@ -391,19 +423,22 @@ handle secrets.
 
 ## A smaller Mac
 
-Nothing built in fits 16, 24 or 32 GB comfortably, and the built-in recipes are the only models
-this project has tuned. There are two ways to use Groundstop on such a Mac.
-
-**On 24 or 32 GB, the suggestion is gpt-oss-20b** (`ggml-org/gpt-oss-20b-GGUF`, MXFP4, 12.1 GB),
-with QwenPaw-Flash-9B as the runner-up; the README's "Which Mac?" has the commands and the
-figures. Neither has been run in Groundstop by this project yet. Two things to know about
-gpt-oss-20b: `model add` finds no thinking switch in its template, so the agent is not told
-about one and the model reasons at its own default; and its recipe's KV figure counts its
-sliding-window layers in full, so its memory is overstated by about 25 kB per token of pool.
+On 24, 32 or 36 GB the built-in `qwen4-iq2xs` is the model to use ("What you need" above). On
+16 GB nothing built in fits, and the built-in recipes are the only models this project has
+tuned. There are two ways to use Groundstop on such a Mac, or with any other model.
 
 **Add a smaller GGUF model.** `groundstop model add <owner/repo>` picks the largest quantization
 that fits your memory and refuses when none does; `--context` and `--lanes` make it smaller.
-Then `model pull`, and `model check` to see whether it calls tools at all.
+Then `model pull`, and `model check` to see whether it calls tools at all. Two things to know
+about the recipe it writes:
+
+- Its memory is an estimate from the model's header: the files, the KV cache and 1 GiB. For
+  Qwen4 the estimate is wrong in both directions. It counts the 11.5 GB n-gram table, which
+  stays on disk, and it takes 20 kB of memory per token of context where the server held 30 kB
+  and more. Use the built-in recipes for Qwen4, or write `memory` into your recipe from what
+  you measure.
+- With `--lanes 1` or several, llama.cpp is started with its host prompt cache off
+  (`--cache-ram 0`): the cache would take up to 8 GiB that no figure counts.
 
 **Run your own server and tell Groundstop where it is.** Start Ollama, LM Studio or any server
 that speaks the OpenAI chat completions API (`POST /v1/chat/completions`) over plain HTTP on a
@@ -437,10 +472,88 @@ most 8,192 tokens, text only, and no thinking. That is safe and small. A provide
 `[agent]` table is where you say more. If the server was started with less context than the
 agent is told, the server's figure is used.
 
+## A bigger Mac
+
+On a Mac with 96 GB or more there is a larger model to try: **NemoChonk-Nano-95B-A7B**, the
+preview of Mistral 5 Nano, a mixture-of-experts model of 95 billion parameters of which about
+7 billion work on each token, with a vision tower. It is not built in, because no release of
+llama.cpp can load it yet: the support was merged on 2026-12-17, after the newest release
+(`b13435`). Until a release has it, it takes a llama.cpp you build yourself.
+
+What this project measured on an M2 Max with 96 GB, with llama.cpp built from its `master`
+branch at commit `0e66cad` (2026-12-18):
+
+| | NemoChonk-Nano-95B-A7B MXFP4 | `qwen4s`, for comparison |
+|---|---|---|
+| Download | 63.3 GB | 37.9 GB |
+| Memory when served | about 71 GB, 4 lanes sharing 262,144 tokens | 40.4 GB |
+| Writing | 22 to 28 tokens a second | 74 |
+| Reading a prompt | 385 tokens a second | 981 |
+| `groundstop model check` | passed: tool calls, a thinking budget, an image in a tool result | passed |
+
+It leaves a 96 GB Mac about 16 GB for sandboxes: six at their most. Whether it does an agent's
+work better than Qwen4 was not measured; that it is about three times slower was. Its licence
+is Mistral's own ("Mistral 5 ecosystem open weight"), not Apache-2.0: read `LICENSE.md` in its
+repository before using it for more than trying it.
+
+To use it:
+
+1. Build `llama-server` from llama.cpp's source, at `master` or any commit after pull requests
+   35028 and 35052. It needs Xcode's command line tools and CMake:
+
+   ```bash
+   git clone https://github.com/ggml-org/llama.cpp && cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release && cmake --build llama.cpp/build --target llama-server -j
+   ```
+
+2. Tell Groundstop about it as a runtime named `llama-next`, in the file
+   `~/.local/state/groundstop/runtimes/llama-next.toml`, with the absolute path of your build:
+
+   ```toml
+   like = "llama.cpp"
+   program = "/Users/you/llama.cpp/build/bin/llama-server"
+   ```
+
+3. Let it run. This shows what will run and asks:
+
+   ```bash
+   groundstop runtime trust llama-next
+   ```
+
+4. Put the recipe [recipes/nemochonk.toml](recipes/nemochonk.toml) into your recipes folder:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/outback-yak/groundstop/main/docs/recipes/nemochonk.toml -o ~/.local/state/groundstop/recipes/nemochonk.toml
+   ```
+
+5. Download it, check it, and start it:
+
+   ```bash
+   groundstop model pull nemochonk
+   ```
+
+   ```bash
+   groundstop model check nemochonk
+   ```
+
+   ```bash
+   groundstop model start nemochonk --switch
+   ```
+
+- The model always thinks. Its template takes the levels low, high and max and has no "off",
+  so with thinking off in Groundstop it thinks at its own default, which is high.
+- When a llama.cpp release can load it, Groundstop will pin that release and build the recipe
+  in. Your `llama-next` runtime and recipe keep working until you remove them.
+
 ## Not built
 
 - Remote providers can be added and listed, but no sandbox can use one yet (SPEC section 18).
 - A model server is not stopped when it has been idle.
+- A recipe's layout (lanes, context) is not fitted to the computer's memory: each built-in
+  recipe is sized for one size of Mac.
+- `model add`'s memory estimate does not know which files stay on disk, nor what a draft head
+  or a vision tower adds per token of context ("A smaller Mac").
+- `model check` measures memory as macOS's footprint, which leaves out model files that
+  llama.cpp maps. It can raise a recipe's figure and cannot confirm one.
 - `runtime update` does not compare the old and the new version for you. Run `model check`
   before and after.
 - The web app lists models and downloads, starts and stops them. Adding a recipe is a command.

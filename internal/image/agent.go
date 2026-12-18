@@ -44,7 +44,7 @@ func InstallAgent(ctx context.Context, opt AgentOptions) error {
 		return fmt.Errorf("%q is not a version of pi", opt.Version)
 	}
 	if _, err := os.Stat(opt.StockRootFS); err != nil {
-		return fmt.Errorf("the stock root file system is missing (%s): install it with \"make runtime\" in a checkout of Groundstop", opt.StockRootFS)
+		return fmt.Errorf("the stock root file system is missing (%s): install it with \"groundstop start\"", opt.StockRootFS)
 	}
 	agent := filepath.Clean(opt.Parts.AgentDir)
 	parent := filepath.Dir(agent)

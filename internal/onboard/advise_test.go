@@ -7,11 +7,13 @@ import (
 
 const gib = 1 << 30
 
-// The two built-in models, with the figures of their recipes.
+// The built-in models, with the figures of their recipes: one model at
+// three sizes, each measured as it is served.
 func builtins() []Model {
 	return []Model{
-		{ID: "qwen4", Bytes: 37_138_647_584, MemoryBytes: 25_618_389_344, Builtin: true},
-		{ID: "qwen4s", Bytes: 37_928_975_984, MemoryBytes: 40_227_569_664, Builtin: true, Default: true},
+		{ID: "qwen4", Bytes: 37_138_647_584, MemoryBytes: 35_190_000_000, Builtin: true, Prefer: 20},
+		{ID: "qwen4s", Bytes: 37_928_975_984, MemoryBytes: 40_420_000_000, Builtin: true, Prefer: 30},
+		{ID: "qwen4-iq2xs", Bytes: 24_474_366_240, MemoryBytes: 16_920_000_000, Builtin: true, Prefer: 10},
 	}
 }
 
@@ -22,9 +24,12 @@ func TestAdviceBySizeOfComputer(t *testing.T) {
 		sandboxes int
 	}{
 		{16 * gib, "", 0},
-		{24 * gib, "", 0},
-		{32 * gib, "qwen4", 1},
-		{48 * gib, "qwen4", 7},
+		{24 * gib, "qwen4-iq2xs", 1},
+		{32 * gib, "qwen4-iq2xs", 4},
+		{36 * gib, "qwen4-iq2xs", 6},
+		// The better model as soon as two sandboxes fit beside it, though
+		// the smaller one would leave room for more.
+		{48 * gib, "qwen4", 3},
 		{64 * gib, "qwen4s", 7},
 		{96 * gib, "qwen4s", 18},
 	} {
@@ -48,8 +53,17 @@ func TestAdviceBySizeOfComputer(t *testing.T) {
 	}
 }
 
+// Without a preference, the model that takes more memory is taken to be
+// the better one.
+func TestAdviceWithoutPreference(t *testing.T) {
+	models := []Model{{ID: "small", MemoryBytes: 10_000_000_000}, {ID: "large", MemoryBytes: 30_000_000_000}}
+	if a := Advise(64*gib, 500_000_000_000, models); a.Pick != "large" {
+		t.Errorf("picked %q, want the larger model", a.Pick)
+	}
+}
+
 func TestAdviceUsesWhatIsHere(t *testing.T) {
-	// On 96 GiB the default is the pick, until another one is running.
+	// On 96 GiB the preferred model is the pick, until another one is running.
 	models := builtins()
 	models[0].Installed, models[0].Ready, models[0].Have = true, true, models[0].Bytes
 	a := Advise(96*gib, 500_000_000_000, models)
@@ -94,7 +108,7 @@ func TestAdviceCountsTheDisk(t *testing.T) {
 }
 
 func TestSizes(t *testing.T) {
-	for n, want := range map[int64]string{25_618_389_344: "26 GB", 3_590_000_000: "3.6 GB", 400_000_000: "0.4 GB", 50_000_000: "50 MB", -1: "0 MB"} {
+	for n, want := range map[int64]string{35_190_000_000: "35 GB", 3_590_000_000: "3.6 GB", 400_000_000: "0.4 GB", 50_000_000: "50 MB", -1: "0 MB"} {
 		if got := GB(n); got != want {
 			t.Errorf("GB(%d) = %q, want %q", n, got, want)
 		}

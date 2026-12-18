@@ -83,7 +83,8 @@ it came from, written by the daemon), `state.json` (the supervisor's latest
 state and counts), `lock`, `ctl.sock`, `supervisor.log`, `events.jsonl` and one older segment,
 `disk.img` (the clone of the base disk), `baseline.json`, `workspace/` (the guest's workspace as
 last copied out, written by the guest), `changes/<n>/` (the pending change set), `backups/`
-(what an apply replaced), and the driver's `gondolind.log` and `agent-stderr.log`.
+(what an apply replaced), `ca/` (the sandbox's own certificate authority, whose key never
+leaves the host), and the driver's `gondolind.log` and `agent-stderr.log`.
 
 Whether a supervisor, the daemon, a model server or the web app is alive is decided by a lock on
 an open file (`internal/flock`), never by a process number: the kernel releases it however the
@@ -313,9 +314,10 @@ Every package under `internal/` has a doc comment; these lines are short forms o
 **Plumbing**
 
 - `flock`: one owner per file lock, released by the kernel when the owner dies.
+- `logfile`: a process's log file, kept to a size.
 - `proc`: the process operations that differ by platform.
 - `version`: the versions Groundstop reports.
 
-Platform-specific code lives only in build-tagged files (`flock`, `proc`, `service`, `hostinfo`,
-`drivers`),
+Platform-specific code lives only in build-tagged files (`flock`, `logfile`, `proc`, `service`,
+`hostinfo`, `drivers`),
 and `GOOS=linux go build ./...` keeps working.

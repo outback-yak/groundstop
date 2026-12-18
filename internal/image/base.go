@@ -112,7 +112,7 @@ func Build(ctx context.Context, opt BuildOptions) error {
 		return fmt.Errorf("%q is not a version of playwright-core", opt.Playwright)
 	}
 	if _, err := os.Stat(opt.StockRootFS); err != nil {
-		return fmt.Errorf("the stock root file system is missing (%s): install it with \"make runtime\" in a checkout of Groundstop", opt.StockRootFS)
+		return fmt.Errorf("the stock root file system is missing (%s): install it with \"groundstop start\"", opt.StockRootFS)
 	}
 	base := opt.Parts.BaseDisk
 	dir := filepath.Dir(base)

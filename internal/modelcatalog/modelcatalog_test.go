@@ -29,6 +29,10 @@ func TestQwen4(t *testing.T) {
 	}
 
 	// The server's budget field is added without changing the catalog.
+	// A server started without the vision tower: the agent is told text only.
+	if m := e.PiModel("x", Server{TextOnly: true}); len(m["input"].([]string)) != 1 {
+		t.Errorf("a text-only server still takes %v", m["input"])
+	}
 	m = e.PiModel("x", Server{BudgetField: "thinking_token_budget"})
 	compat := m["compat"].(map[string]any)
 	if compat["thinkingTokenBudgetField"] != "thinking_token_budget" || compat["thinkingFormat"] != "chat-template" {

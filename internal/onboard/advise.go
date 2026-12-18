@@ -22,8 +22,11 @@ const (
 	SandboxMost    = 2448 << 20
 
 	// ComfortableSandboxes is how many sandboxes at their most must fit
-	// beside a model for it to be called comfortable.
-	ComfortableSandboxes = 4
+	// beside a model for it to be called comfortable. Two, so that the
+	// better model wins as soon as a second sandbox fits beside it: the
+	// built-in models are one model at several sizes, and the smallest
+	// leaves the most room on every computer.
+	ComfortableSandboxes = 2
 
 	// DiskMargin is the free space that must remain after a download: the
 	// base disk, sandboxes' disks and change sets need room.
@@ -43,6 +46,9 @@ type Model struct {
 	// one sandboxes use when nothing says otherwise.
 	Builtin bool `json:"builtin"`
 	Default bool `json:"default"`
+	// Prefer says which of two models that suit equally is the better one:
+	// the higher. The built-in recipes carry it.
+	Prefer int `json:"prefer,omitempty"`
 	// Installed says every file is here; Ready that its server answers.
 	Installed bool `json:"installed"`
 	Ready     bool `json:"ready"`
@@ -59,7 +65,7 @@ type Fit struct {
 	// how many fit in it at their most.
 	RoomBytes int64 `json:"room_bytes"`
 	Sandboxes int   `json:"sandboxes"`
-	// Comfortable says several sandboxes fit beside it.
+	// Comfortable says two sandboxes or more fit beside it.
 	Comfortable bool `json:"comfortable"`
 	// DownloadBytes is what is still to download; DiskShortBytes how much
 	// space is missing for that, zero when there is enough.
@@ -109,9 +115,10 @@ func Sold(n int64) string {
 
 // Advise says which of the models suits a computer with this much memory
 // and free disk space. The order of preference: a model that is ready, then
-// one whose files are here, then the default when several sandboxes fit
-// beside it, then the largest that leaves room for several, then the
-// largest that leaves room for one. A model that does not start, or leaves
+// one whose files are here, then the default when two sandboxes fit
+// beside it, then the best that leaves room for two, then the best that
+// leaves room for one. The best is the one its recipe prefers most, else
+// the one that takes more memory. A model that does not start, or leaves
 // no room for a sandbox, is never picked.
 func Advise(memory, diskFree int64, models []Model) Advice {
 	a := Advice{MemoryBytes: memory, ShareBytes: memory * SharePercent / 100, DiskFreeBytes: diskFree}
@@ -121,6 +128,9 @@ func Advise(memory, diskFree int64, models []Model) Advice {
 	sort.SliceStable(a.Fits, func(i, j int) bool {
 		if ri, rj := rank(a.Fits[i]), rank(a.Fits[j]); ri != rj {
 			return ri > rj
+		}
+		if pi, pj := a.Fits[i].Prefer, a.Fits[j].Prefer; pi != pj {
+			return pi > pj
 		}
 		return a.Fits[i].MemoryBytes > a.Fits[j].MemoryBytes
 	})

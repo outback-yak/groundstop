@@ -1,0 +1,46 @@
+id = "qwen4-iq2xs"
+label = "Qwen4-35B-A3B 2-bit (UD-IQ2_XS) · llama.cpp"
+note = "For a Mac with 24 or 32 GB. Unsloth's 2-bit dynamic quant: 13 GB on the GPU where Q4 takes 25. In this project's 20-task suite it passed as many tasks as Q4 (39 of 40) and called tools as cleanly, but wrote 73% more tokens to get there. Text only, to save 2 GB: it is served without the vision tower. 2 lanes sharing 65,536 tokens."
+model = "qwen4-35b-a3b"
+runtime = "llama.cpp"
+prefer = 10
+memory = 16920000000   # wired, measured 2026-12-18 on an M2 Max after a 34k-token prompt
+# Unsloth's 2026-12-09 revision: shard 1 carries Qwen's 2026-12-07 MTP update. Shard 2 (the
+# engram table) is the same file in every Unsloth quant, so a Mac that has another quant
+# links it instead of downloading it again.
+
+[[file]]
+role = "model"
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+path = "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"
+size = 12954108000
+sha256 = "790e2aa968be66f52fd0a0c0d34d41f7f4c1695e63bdb6e72212027076a2b155"
+
+[[file]]
+role = "model"
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+path = "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf"
+size = 11520258240
+sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+
+[serve]
+context = 65536    # per lane; the model is trained to 1M, memory is what limits it here
+lanes = 2          # the agent and its sandbox's naming, or two sandboxes taking turns
+pool = 65536       # the lanes share one conversation's worth: about 30 kB of memory a token
+kv = "f16"         # q8_0 KV slows decode at depth (measured on Qwen3.8)
+draft = "mtp"      # the MTP head inside shard 1
+draft_max = 2      # Unsloth's best depth
+ngram = true       # 2-3x on agent edits, free otherwise
+images = false     # the vision tower costs 2 GB when served; qwen4 has it
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+# The 11.5 GB engram table stays off the GPU and is read from disk as it is needed.
+extra = ["--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU"]
+
+[shape]
+arch = "qwen4exp"
+kv_bytes_per_token_f16 = 20480

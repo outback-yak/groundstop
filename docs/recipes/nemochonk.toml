@@ -1,0 +1,71 @@
+# NemoChonk-Nano-95B-A7B (Mistral 5 Nano, preview) for a Mac with 96 GB or more.
+#
+# Not built in yet: no llama.cpp release can load it. It needs a runtime named "llama-next",
+# your own build of llama.cpp. docs/MODELS.md, "A bigger Mac", has the steps. Put this file in
+# ~/.local/state/groundstop/recipes/ and check it with: groundstop model check nemochonk
+id = "nemochonk"
+label = "NemoChonk-Nano-95B-A7B MXFP4 · llama.cpp"
+note = "For a Mac with 96 GB or more. Mistral 5 Nano preview: 95B parameters, about 7B active, in Mistral's own MXFP4 weights, with its vision tower. About a third of qwen4s's speed on an M2 Max. 4 lanes sharing 262,144 tokens. Mistral's own licence, not Apache-2.0."
+model = "nemochonk-nano-95b-a7b"
+runtime = "llama-next"
+prefer = 40
+memory = 71000000000   # wired at about 70.3 GB, measured 2026-12-18 on an M2 Max with llama.cpp 0e66cad
+
+[[file]]
+role = "model"
+repo = "ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+revision = "5b23cecc099385045e5a93341377e3996b42a536"
+path = "NemoChonk-Nano-95B-A7B-Preview-MXFP4.gguf"
+size = 59897383776
+sha256 = "52fdf74c8b99e85edf99ba063331668c2001119cc6b1c3d505ac723499928115"
+
+[[file]]
+role = "mmproj"
+repo = "ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+revision = "5b23cecc099385045e5a93341377e3996b42a536"
+path = "mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf"
+size = 3375478720
+sha256 = "89b57b7d5c2a9b0085b7ea87cef42567d34dcf51c0918cce0d7f29bcd18fc4fd"
+
+[serve]
+context = 131072   # per lane
+lanes = 4
+pool = 262144      # the lanes share it; this model's KV cache is small, 9 kB a token
+kv = "f16"
+draft = "mtp"      # the MTP head inside the file
+draft_max = 2
+ngram = true
+images = true
+
+[shape]
+arch = "nemochonk"
+kv_bytes_per_token_f16 = 9216
+
+# What an agent is told about the model. Its template takes reasoning_effort low, high or max
+# and has no "off": with thinking off, nothing is sent and the model thinks at its default, high.
+[agent]
+about = "NemoChonk-Nano-95B-A7B (Mistral 5 Nano, preview): a mixture-of-experts model with about 7B active parameters and a vision tower, served with 131,072 tokens of context. It always thinks."
+context_window = 131072
+max_output_tokens = 32768
+images = true
+
+[agent.thinking_budgets]
+high = 25000
+
+[agent.pi]
+reasoning = true
+
+[agent.pi.thinkingLevelMap]
+minimal = "low"
+low = "low"
+medium = "high"
+high = "high"
+xhigh = "max"
+max = "max"
+
+[agent.pi.compat]
+thinkingFormat = "chat-template"
+
+[agent.pi.compat.chatTemplateKwargs.reasoning_effort]
+"$var" = "thinking.effort"
+omitWhenOff = true

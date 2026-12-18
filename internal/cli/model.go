@@ -877,7 +877,11 @@ func (a *App) cmdRuntimeTrust(args []string) int {
 		return ExitOK
 	}
 	if !*yes {
-		fmt.Fprintf(a.Stdout, "%s runs %s with:\n  %s\n", rt.Name, rt.Program, strings.Join(rt.Args, " "))
+		if rt.Like != "" {
+			fmt.Fprintf(a.Stdout, "%s runs %s with the arguments Groundstop gives %s.\n", rt.Name, rt.Program, rt.Like)
+		} else {
+			fmt.Fprintf(a.Stdout, "%s runs %s with:\n  %s\n", rt.Name, rt.Program, strings.Join(rt.Args, " "))
+		}
 		if !a.Interactive || !a.confirm("Let it run?") {
 			return ExitWaiting
 		}

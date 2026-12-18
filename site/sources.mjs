@@ -21,8 +21,13 @@ export const generated = [
 	{
 		slug: 'start/requirements',
 		title: 'Requirements',
-		description: 'What Groundstop needs: a Mac with Apple silicon, Go, git and cargo, a model, and memory for the model and the sandboxes together.',
-		parts: [{ md: 'README.md', section: 'Requirements' }],
+		description: 'What Groundstop needs: a Mac with Apple silicon and 24 GB of memory or more, which model suits which Mac, and memory for the model and the sandboxes together.',
+		parts: [
+			{ text: '## Which Mac?' },
+			{ md: 'README.md', section: 'Which Mac?' },
+			{ text: '## What you need' },
+			{ md: 'README.md', section: 'Requirements' },
+		],
 	},
 	{
 		slug: 'concepts/tour',

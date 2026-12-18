@@ -1,9 +1,10 @@
 id = "qwen4s"
 label = "Qwen4-35B-A3B Q4 · Splash"
-note = "The same Q4 files on the Splash M1/M2 fork with Inco's DFlash2 draft: about 1.6x llama.cpp's decode, 2.1x at 8 lanes (measured on 1.7.7). Unofficial runtime; Splash holds the n-gram table in memory."
+note = "For a Mac with 64 GB or more. The same Q4 files on the Splash M1/M2 fork with Inco's DFlash2 draft: about 1.6x llama.cpp's decode, 2.1x at 8 lanes (measured on 1.7.7), and 8 lanes of 400,000 tokens in the memory llama.cpp needs for 3 of 131,072. Unofficial runtime; Splash holds the n-gram table in memory."
 model = "qwen4-35b-a3b"
 runtime = "splash-m1"
-memory = 37928973936
+prefer = 30
+memory = 40420000000   # wired, measured 2026-12-18 on an M2 Max after a 34k-token prompt and an image
 # Pinned to Unsloth's 2026-12-04 upload, the files this project measured. Unsloth re-uploaded
 # shard 1 on 2026-12-07 with Qwen's official MTP update; a user recipe can move to it.
 

@@ -73,7 +73,7 @@ func startVM(ctx context.Context, cfg vmConfig) (*vm, error) {
 		"the guest's kernel": cfg.Parts.Kernel, "the guest's initrd": cfg.Parts.Initrd,
 	} {
 		if _, err := os.Stat(path); err != nil {
-			return nil, fmt.Errorf("%s is missing (%s): install the driver's parts with \"make runtime\" in a checkout of Groundstop", name, path)
+			return nil, fmt.Errorf("%s is missing (%s): install the driver's parts with \"groundstop start\"", name, path)
 		}
 	}
 	d, err := gondolind.Start(ctx, cfg.Parts.Gondolind, nil, cfg.Log, nil)

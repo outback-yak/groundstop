@@ -40,7 +40,7 @@ type Step struct {
 var (
 	// Engine installs Gondolin's engine, the libkrun runner, and the
 	// guest's kernel, initrd and stock root file system.
-	Engine = Step{Name: "engine", ByHand: "make runtime"}
+	Engine = Step{Name: "engine", ByHand: "groundstop start"}
 	// Agent installs pi into the agent's folder.
 	Agent = Step{Name: "agent", ByHand: "groundstop image agent"}
 	// BaseDisk builds the disk every sandbox starts from.

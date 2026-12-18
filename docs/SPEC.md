@@ -189,8 +189,9 @@ app holding that terminal quits, and takes a running agent with it mid-reply (se
   kernel), the agent, and the base disk (section 14). Their progress goes to the output, or to
   the error output with `--json`, whose output is unchanged. Each step can be run again, so a
   `start` that was interrupted or failed goes on from where it stopped when it is run again; a
-  failure leaves the daemon running, exits 1, and says so. Building the engine needs git and
-  Rust's `cargo`; `start` checks for both before any step begins, and names what to install.
+  failure leaves the daemon running, exits 1, and says so. A release ships the engine, and
+  `start` copies it. A binary built from a checkout has none and builds it, which needs git and
+  Rust's `cargo`; `start` then checks for both before any step begins, and names what to install.
 - On macOS, installing a launch agent makes the system tell the user that a background item was
   added. `start` says beforehand that this will happen and why.
 - The service starts the daemon at login, and again whenever it exits.
@@ -463,7 +464,7 @@ the agent works, and when the sandbox stops.
 - The host never writes through a symlink on the host side and never replaces a folder that
   holds protected or excluded files.
 - Files replaced or deleted by an apply are kept in a backup folder for that apply.
-- If the source is a git repository, `groundstop apply --branch <name>` creates the branch and one
+- If the source is a git repository, `groundstop sandbox apply --branch <name>` creates the branch and one
   commit on it. The commit is made by the host's git from the applied files. Objects from the
   guest's `.git` are never imported.
 - With `workspace.apply = "auto"`, ordinary paths are applied as each change set is collected.
@@ -837,7 +838,7 @@ Everything an agent emits is written by the guest, so:
 - Text from an agent is rendered as text. A link in it MUST NOT be opened without showing its
   full destination, since a link is a way to carry data out through the user's own click.
 - Tools that pass agent text on to another agent (for example a script reading
-  `groundstop events`) receive it in fields marked as untrusted.
+  `groundstop sandbox events`) receive it in fields marked as untrusted.
 
 ### 9.1 Telling the agent where it runs
 
@@ -1359,7 +1360,7 @@ not built yet or built differently, and says which.
 | Area | This specification | This implementation |
 |---|---|---|
 | Drivers and platforms | macOS and Linux drivers behind one interface; without `--driver` the daemon uses its platform's (section 14). | One virtual machine driver, `gondolin`, on macOS on Apple silicon, where it is the default. No Linux driver. |
-| The engine | | `gondolind` is not in a Gondolin release yet. `groundstop start` (or `make runtime` in a checkout) builds it from a pinned commit of Gondolin's source, which needs git and Rust's `cargo`. |
+| The engine | | `gondolind` is not in a Gondolin release yet. A Groundstop release ships it, built from a pinned commit of Gondolin's source, and `groundstop start` copies it. From a checkout, `groundstop start` (or `make runtime`) builds it from that commit, which needs git and Rust's `cargo`. |
 | Images | OCI images by digest; `groundstop image pull\|ls\|rm` (sections 12 and 14). | Not built. One base disk, `images/base.img` in the data directory, built in a machine by `groundstop image build` (Alpine with git, ripgrep, Chromium on software GL and playwright-core; the previous disk is kept as `base.previous.img`). `groundstop image agent` installs pi into `agent/`, in a machine that can reach only the npm registry. `groundstop image ls` lists what there is. `image.ref` is checked for a digest and otherwise not used: every sandbox clones the base disk. |
 | Resources | `resources.disk` is the ceiling of the sandbox disk (section 4). | CPUs and memory are passed to the machine. The disk is the size of the base disk's clone; `resources.disk` is not applied. |
 | Adapters | `pi`, `acp`, `command` (section 9). | `pi` only. The other two are accepted in a sandbox file and not built. |

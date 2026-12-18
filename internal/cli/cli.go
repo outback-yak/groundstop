@@ -154,7 +154,7 @@ XDG_DATA_HOME says otherwise.
   agent [--version <v>]       install pi, the agent
 
 The driver's other parts (its engine and the guest's kernel) are installed by
-"make runtime" in a checkout of Groundstop.
+"groundstop start", which also runs the two steps above when their parts are missing.
 `
 
 const webUsage = `Usage: groundstop web <command> [--json]

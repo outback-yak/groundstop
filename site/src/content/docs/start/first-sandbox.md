@@ -1,39 +1,37 @@
 ---
 title: Your first sandbox
-description: Build Groundstop, set it up with one command, start an agent in a sandbox on a copy of a folder, and apply its first change.
+description: Install Groundstop, set it up with one command, start an agent in a sandbox on a copy of a folder, and apply its first change.
 ---
 
 By the end of this page an agent has worked in a virtual machine on a copy of one of your
 folders, and you have read what it changed and written it to the folder yourself.
 
-The typing takes a few minutes. The waiting takes longer: the first setup builds the virtual
-machine engine from source (a few minutes) and downloads a model of about 37 GB.
+The typing takes a few minutes. The waiting takes longer: the first setup installs what
+sandboxes run on (a few minutes) and downloads a model of 25 to 38 GB.
 
 ## Before you begin
 
 You need a Mac with Apple silicon, and on it:
 
-- Go 1.21 or newer, git, and Rust's `cargo` (`brew install rust`);
-- 32 GB of memory or more for a built-in model, and disk space for it.
+- 24 GB of memory or more for a built-in model, and disk space for it;
+- nothing else to install first: no Go, git, Rust or Homebrew.
 
-[Requirements](../requirements/) has the figures for each size of Mac. On a Mac with 16 or
-24 GB nothing built in fits: you serve a smaller model yourself, as
-[Your own model or model server](../../guides/your-own-model/#on-a-mac-with-16-or-24-gb) says.
+[Requirements](../requirements/) has the figures for each size of Mac. On a Mac with 16 GB
+nothing built in fits: you serve a smaller model yourself, as
+[Your own model or model server](../../guides/your-own-model/#on-a-mac-with-16-gb) says.
 
-## 1. Build and install the command
-
-There are no prebuilt binaries yet. Clone the repository and install from it:
+## 1. Install the command
 
 ```bash
-git clone https://github.com/outback-yak/groundstop
+curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
 ```
 
-```bash
-cd groundstop && make install
-```
+The installer downloads the latest release, checks it against the checksums the release
+publishes, and puts `groundstop` in `~/.local/bin`, for your user only. It says so when that
+folder is not on your `PATH`. Add it, or call the binary by its full path.
 
-That copies the binary to `~/.local/bin/groundstop`, and says so when that folder is not on your
-`PATH`. Add it, or call the binary by its full path.
+To build from source instead, with Go 1.21 or newer, git and Rust's `cargo`: clone the
+repository and run `make install` in it.
 
 ## 2. Set it up
 
@@ -52,7 +50,7 @@ step by hand:
                                 by hand: groundstop start
 3  todo  What sandboxes run on  not installed yet: engine, agent, base disk
                                 by hand: groundstop start
-4  todo  A model                qwen4s suits this computer: 38 GB to download, about 38 GB of memory when it runs
+4  todo  A model                qwen4s suits this computer: 38 GB to download, about 40 GB of memory when it runs
                                 by hand: groundstop model pull qwen4s
 5  wait  A first sandbox        after the steps above
 ```

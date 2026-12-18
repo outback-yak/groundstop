@@ -43,7 +43,7 @@ func TestBuildRefusesBadRequests(t *testing.T) {
 		"a package with a shell": {func(o *BuildOptions) { o.Packages = []string{"git; curl evil"} }, "Alpine package"},
 		"a package with a flag":  {func(o *BuildOptions) { o.Packages = []string{"--allow-untrusted"} }, "Alpine package"},
 		"a version with a shell": {func(o *BuildOptions) { o.Playwright = "1.0.0 && id" }, "playwright-core"},
-		"no stock file system":   {func(o *BuildOptions) { o.StockRootFS = filepath.Join(dir, "none") }, "make runtime"},
+		"no stock file system":   {func(o *BuildOptions) { o.StockRootFS = filepath.Join(dir, "none") }, "groundstop start"},
 	} {
 		opt := ok
 		c.change(&opt)

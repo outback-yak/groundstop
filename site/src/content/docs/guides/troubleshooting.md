@@ -29,8 +29,8 @@ groundstop setup
 
 ## `groundstop: command not found`
 
-`make install` copies the binary to `~/.local/bin`. Add that folder to your `PATH`, or call the
-binary by its full path.
+The installer, and `make install` in a checkout, put the binary in `~/.local/bin`. Add that
+folder to your `PATH`, or call the binary by its full path.
 
 ## The daemon is not running
 
@@ -120,7 +120,8 @@ groundstop doctor --clean
 
 With an old Go toolchain on a recent macOS (seen with Go 1.21.1 on macOS 26), a binary linked
 with cgo enabled is refused by the system with `missing LC_UUID load command`. Groundstop uses
-no cgo: build it with `make install`, or with `CGO_ENABLED=0` by hand.
+no cgo, and a release's binary is built without it. When you build from a checkout, use
+`make install`, or set `CGO_ENABLED=0` by hand.
 
 ## Exit codes
 
