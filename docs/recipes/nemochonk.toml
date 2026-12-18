@@ -33,9 +33,14 @@ lanes = 4
 pool = 262144      # the lanes share it; this model's KV cache is small, 9 kB a token
 kv = "f16"
 draft = "mtp"      # the MTP head inside the file
-draft_max = 2
+draft_max = 2      # measured 2026-12-18: 26.2 tok/s vs 24.0 at 3, Mistral's vLLM value
 ngram = true
 images = true
+# Mistral's recommended sampling (model card). No top-k: llama.cpp's default of 40 would apply.
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+min_p = 0.005
 
 [shape]
 arch = "nemochonk"
@@ -54,6 +59,13 @@ high = 25000
 
 [agent.pi]
 reasoning = true
+
+[agent.pi.samplingParams]
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+min_p = 0.005
+presence_penalty = 0.0
 
 [agent.pi.thinkingLevelMap]
 minimal = "low"
