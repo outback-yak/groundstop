@@ -15,6 +15,7 @@ import (
 	"github.com/outback-yak/groundstop/internal/hostinfo"
 	"github.com/outback-yak/groundstop/internal/modelrunner"
 	"github.com/outback-yak/groundstop/internal/onboard"
+	"github.com/outback-yak/groundstop/internal/setup"
 	"github.com/outback-yak/groundstop/internal/statedir"
 )
 
@@ -120,7 +121,7 @@ func (d *Daemon) onboarding(ctx context.Context) onboard.Report {
 			kind byte
 		}{{g.Gondolind, 'x'}, {g.KrunRunner, 'x'}, {g.Kernel, 'f'}, {g.Initrd, 'f'}} {
 			if why := checkPath(p.path, p.kind); why != "" {
-				engine.OK, engine.Detail, engine.Fix = false, "not installed yet: "+p.path+" "+why, "groundstop start, which builds it from source (a few minutes; it needs git and Rust's cargo)"
+				engine.OK, engine.Detail, engine.Fix = false, "not installed yet: "+p.path+" "+why, engineFix()
 				break
 			}
 		}
@@ -273,4 +274,13 @@ func platformName(host hostinfo.Info) string {
 		return "Linux on " + host.Arch
 	}
 	return runtime.GOOS + " on " + runtime.GOARCH
+}
+
+// engineFix says how the engine gets installed: copied from what this
+// release ships, or else built from source.
+func engineFix() string {
+	if setup.ShippedEngine() != "" {
+		return "groundstop start, which installs the engine this release ships"
+	}
+	return "groundstop start, which builds it from source (a few minutes; it needs git and Rust's cargo)"
 }

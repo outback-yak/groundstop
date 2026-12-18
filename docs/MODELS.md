@@ -391,9 +391,15 @@ handle secrets.
 
 ## A smaller Mac
 
-Nothing built in fits 16 or 24 GB, and the built-in recipes are the only models this project
-has tuned. There are two ways to use Groundstop on such a Mac. Both leave the choice of model
-to you.
+Nothing built in fits 16, 24 or 32 GB comfortably, and the built-in recipes are the only models
+this project has tuned. There are two ways to use Groundstop on such a Mac.
+
+**On 24 or 32 GB, the suggestion is gpt-oss-20b** (`ggml-org/gpt-oss-20b-GGUF`, MXFP4, 12.1 GB),
+with QwenPaw-Flash-9B as the runner-up; the README's "Which Mac?" has the commands and the
+figures. Neither has been run in Groundstop by this project yet. Two things to know about
+gpt-oss-20b: `model add` finds no thinking switch in its template, so the agent is not told
+about one and the model reasons at its own default; and its recipe's KV figure counts its
+sliding-window layers in full, so its memory is overstated by about 25 kB per token of pool.
 
 **Add a smaller GGUF model.** `groundstop model add <owner/repo>` picks the largest quantization
 that fits your memory and refuses when none does; `--context` and `--lanes` make it smaller.

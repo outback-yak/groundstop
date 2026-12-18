@@ -7,10 +7,22 @@
 
 # Groundstop
 
-Groundstop runs a coding agent inside a virtual machine on your own computer. You say what the
-agent gets: a copy of a folder, a model to talk to, and a network policy (sealed by default).
-Nothing leaves the machine except through channels Groundstop checks, and every request outside
-the model is recorded.
+Groundstop gives a coding agent a computer of its own: a small virtual machine on your Mac. You
+hand it a task and a folder. It works on a copy of that folder, talks to a model that runs on
+your own Mac, and reaches nothing else unless you let it. When it is done, you read what it
+changed and take it, or not.
+
+- **Your folder is copied in, never shared.** Nothing reaches it until you apply the changes.
+- **The network is sealed by default.** The agent reaches its model and nothing else. Every
+  request it makes is decided on your Mac, outside the machine, and written to a log.
+- **It all stays on your Mac, the model too.** No account, no API key, no cloud.
+- **A 24 GB Mac is enough to start.** A MacBook Air serves a 21-billion-parameter coding model
+  with room for a sandbox or two beside it. A bigger Mac serves a bigger model and more
+  sandboxes ("Which Mac?" below).
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="How Groundstop fits together: the cli and web app talk to the daemon; one supervisor per sandbox runs a virtual machine, decides every request in its gateway and logs it; the model runs on your Mac; your folder is copied in and comes back as a change set you apply or discard." width="100%">
+</p>
 
 The contract is in [docs/SPEC.md](docs/SPEC.md). What it defends against is in
 [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md). How the code fits together is in
@@ -22,6 +34,52 @@ The contract is in [docs/SPEC.md](docs/SPEC.md). What it defends against is in
 > (below), on an engine that its authors have not released yet, and parts of the specification
 > are still missing: see "Not built yet". The `fake` driver isolates nothing.
 
+## Which Mac?
+
+Real sandboxes need a Mac with Apple silicon, M1 or newer. How much memory it has decides the
+model, and the model decides how many sandboxes fit beside it.
+
+| Your Mac | Start with | Download | Memory when served | Left for sandboxes |
+|---|---|---|---|---|
+| 24 GB | gpt-oss-20b, one conversation at a time | 12.1 GB | about 16.4 GB | about 5.5 GB: two sandboxes |
+| 32 GB | gpt-oss-20b, two conversations at once | 12.1 GB | about 19.6 GB | about 9.6 GB: three sandboxes |
+| 48 GB | `qwen4` | 37.1 GB | about 25.6 GB | about 18 GB: seven sandboxes |
+| 64 GB or more | `qwen4s` | 37.9 GB | about 40 GB | about 18 GB on 64 GB, more above |
+| 16 GB | a small model you serve yourself: "A smaller Mac" in [docs/MODELS.md](docs/MODELS.md) | | | |
+
+"Left for sandboxes" is what Groundstop's rule leaves of 85% of memory after the model, with
+each sandbox counted at its most (2.6 GB at the default setting). These are sums, not runs on
+each size of Mac; "Memory" below has the measurements they are made of.
+
+**On a 24 or 32 GB Mac, start with gpt-oss-20b.** It is OpenAI's open model, Apache-2.0
+licensed: 21 billion parameters, of which only 3.6 billion work on each token, so it answers
+quickly even on a MacBook Air, and half of its layers look back only 128 tokens, so a long
+conversation costs little memory. It is not built in yet, which means Groundstop has not tuned
+it the way it has `qwen4`. Adding it is one command, and `model check` then tries it the way
+an agent uses it, on your Mac. On 24 GB:
+
+```bash
+groundstop model add ggml-org/gpt-oss-20b-GGUF --lanes 1
+```
+
+On 32 GB, `--lanes 2` lets two sandboxes talk to it at once. Then:
+
+```bash
+groundstop model pull gpt-oss-20b-mxfp4
+```
+
+```bash
+groundstop model check gpt-oss-20b-mxfp4
+```
+
+- The memory shown is cautious: Groundstop counts the short-sighted layers as if they kept the
+  whole conversation, so the model takes about 1.6 GB less per conversation than `model ls`
+  says.
+- The runner-up is QwenPaw-Flash-9B, an agent-tuned Qwen 3.5 9B, 9.5 GB at 8 bits. It reads
+  further back and has a thinking switch, but each token it writes reads all 9.5 GB of it,
+  against about 2 GB for gpt-oss-20b, so expect it to write several times slower:
+  `groundstop model add bartowski/agentscope-ai_CoPaw-Flash-9B-GGUF --quant Q8_0 --lanes 1 --no-images`.
+
 ## Requirements
 
 **Real sandboxes run on macOS on Apple silicon, and nowhere else yet.** The `gondolin` driver is
@@ -31,18 +89,14 @@ isolates nothing.
 
 On a Mac with Apple silicon you need:
 
-- **Go 1.21 or newer**, to build the binary. There are no prebuilt binaries.
-- **git and Rust's `cargo`** (`brew install rust`), which `groundstop start` uses once, to build
-  the virtual machine engine from source. That takes a few minutes and a network connection.
-- **A model.** Groundstop can download and serve one for you, and both built-in models are large:
-  37 GB to download, and about 25.6 GB of memory when served for `qwen4`, about 40 GB for
-  `qwen4s`. Nothing built in fits a Mac with 16 or 24 GB; there you serve a smaller model
-  yourself and point Groundstop at it. [docs/MODELS.md](docs/MODELS.md) has the table and both
-  ways.
-- **Memory for the model and the sandboxes together.** A Mac with 48 GB or more is comfortable
-  for `qwen4`, and one with 64 GB or more for `qwen4s`. `qwen4` also starts on 32 GB and
-  `qwen4s` on 48 GB, each with room for about one sandbox beside it. "Memory" below has the
-  figures.
+- **For now, three developer tools, once: Go 1.21 or newer, git and Rust's `cargo`.** There are
+  no prebuilt binaries yet, so `make install` builds Groundstop with Go, and the first
+  `groundstop start` builds the virtual machine engine from source with git and cargo, which
+  takes about two minutes. `xcode-select --install` gives you git, and `brew install go rust`
+  the other two. A prebuilt download that needs none of them is the next step for this project.
+- **A model that fits your memory.** "Which Mac?" below says which to start with. Groundstop
+  downloads it, checks every file against its checksum, and serves it for you.
+- **Memory for the model and the sandboxes together.** "Memory" below has the figures.
 - **Disk** for that model, and for the sandboxes: the disk every sandbox starts from is an 8 GB
   sparse file, of which each sandbox gets a copy-on-write clone. Each sandbox's machine gets
   4 virtual CPUs and 2G of memory unless its sandbox file says otherwise.
@@ -122,8 +176,8 @@ groundstop setup
   where it stopped. `groundstop setup --check` only reports; `--yes` does not ask, for scripts.
 - It suggests a model from this computer's memory and free disk ("Memory" above), shows how
   each one fits, and lets you choose another, or none when you run a model server yourself.
-  On a Mac with less than 32 GB nothing built in fits, and it says what to do instead
-  ("A smaller Mac" in [docs/MODELS.md](docs/MODELS.md)).
+  On a Mac with less than 32 GB nothing built in fits yet, and it says what to do instead:
+  on 24 or 32 GB, add gpt-oss-20b as "Which Mac?" above shows, then run setup again.
 - While the model downloads it prints a short tour: what the parts are and what crosses the
   line between a sandbox and your computer. `groundstop help tour` prints it again, and
   `groundstop help extend` says how to bring your own models, sandbox files, instructions and
@@ -318,8 +372,9 @@ yourself is added as one, and is used as it is and never stopped by Groundstop:
 groundstop provider add mine --url http://127.0.0.1:11434 --model <the name your server answers to>
 ```
 
-That is also the way on a Mac with 16 or 24 GB, where neither built-in model fits: serve a
-smaller model and add it. Groundstop then assumes little about it (a context of 32,768 tokens,
+On a Mac with 24 or 32 GB, `groundstop model add` makes a recipe for a smaller model ("Which
+Mac?" above). On 16 GB, or for a model that is no GGUF, serve it yourself and add it as a
+provider. Groundstop then assumes little about it (a context of 32,768 tokens,
 text only, no thinking) unless a recipe says more.
 
 A sandbox file that names no provider uses the only local one, or else the one Groundstop runs,
@@ -395,8 +450,8 @@ short:
 - The `acp` and `command` adapters; `agent.adapter` accepts them and only `pi` runs.
 - A driver for Linux or for Intel Macs, and `groundstop` with no arguments (SPEC section 12.1),
   which prints the usage.
-- A model that fits a Mac with 16 or 24 GB of memory. Both built-in recipes need more
-  ([docs/MODELS.md](docs/MODELS.md)).
+- A built-in model for a Mac with 16, 24 or 32 GB of memory. Both built-in recipes need more;
+  on 24 and 32 GB, gpt-oss-20b is added with one command ("Which Mac?" above).
 - A rule's limits (ports, methods, paths, WebSocket) come from the sandbox file only: a host
   added to a running sandbox gets the defaults.
 - The Linux service (systemd) is written and its unit file is tested, but it has not been run on

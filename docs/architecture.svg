@@ -1,0 +1,411 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1150" viewBox="0 0 1600 1150" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">How Groundstop fits together</title>
+  <desc id="d">The cli and web app talk to the daemon over a Unix socket. The daemon starts one supervisor per sandbox and the model server. Each supervisor runs a libkrun virtual machine through gondolind, decides every request the guest makes in its gateway, and records it in the event log. Your folder is copied into the machine and changes come back as a change set you apply or discard.</desc>
+  <defs>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#3b3020" flood-opacity="0.10"/>
+    </filter>
+    <filter id="shd" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#100F0E" flood-opacity="0.35"/>
+    </filter>
+    <marker id="ai" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#181613"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#C99700"/>
+    </marker>
+    <marker id="am" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#8A8374"/>
+    </marker>
+    <pattern id="hazard" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="14" height="14" fill="#100F0E"/>
+      <rect width="7" height="14" fill="#FFCC00"/>
+    </pattern>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#D6CFBF"/>
+    </pattern>
+    <clipPath id="vmclip"><rect x="920" y="190" width="250" height="600" rx="26"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE680"/>
+      <stop offset="1" stop-color="#FFCC00"/>
+    </linearGradient>
+  </defs>
+
+  <!-- paper -->
+  <rect width="1600" height="1150" fill="#F6F3EC"/>
+
+  <!-- header -->
+  <g transform="translate(40 30) scale(0.9)">
+    <rect width="64" height="64" rx="15" fill="#100F0E"/>
+    <circle cx="32" cy="26.5" r="14" fill="#FFCC00"/>
+    <rect x="9" y="43.5" width="46" height="6.5" fill="#ECE8DF"/>
+  </g>
+  <text x="112" y="66" font-size="34" font-weight="800" fill="#181613" letter-spacing="-0.5">Groundstop</text>
+  <text x="112" y="94" font-size="15.5" fill="#6B655A">A coding agent in a virtual machine on your own Mac. Your folder is copied in, the network is sealed,</text>
+  <text x="112" y="114" font-size="15.5" fill="#6B655A">and nothing comes back to your folder until you say so.</text>
+  <text x="1560" y="62" font-size="12" font-weight="700" fill="#8A8374" letter-spacing="2" text-anchor="end">HOW IT FITS TOGETHER</text>
+  <text x="1560" y="82" font-size="12" fill="#8A8374" text-anchor="end">one binary · daemon, cli, web app · one VM per sandbox</text>
+
+  <!-- ============ HOST REGION ============ -->
+  <rect x="30" y="140" width="1160" height="680" rx="22" fill="#EDE8DD" stroke="#D6CFBF"/>
+  <rect x="30" y="140" width="1160" height="680" rx="22" fill="url(#dots)" opacity="0.55"/>
+  <text x="56" y="171" font-size="12" font-weight="800" fill="#181613" letter-spacing="2.2">YOUR MAC</text>
+  <text x="146" y="171" font-size="12" fill="#6B655A">the host · everything here runs as you, with no administrator rights</text>
+
+  <!-- ============ INTERNET REGION ============ -->
+  <rect x="1215" y="140" width="355" height="680" rx="22" fill="#F6F3EC" stroke="#B3AD9F" stroke-dasharray="6 6"/>
+  <text x="1240" y="171" font-size="12" font-weight="800" fill="#181613" letter-spacing="2.2">THE INTERNET</text>
+
+  <!-- ===== Column A: you ===== -->
+  <!-- cli -->
+  <g filter="url(#sh)"><rect x="50" y="190" width="250" height="120" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(70 208)">
+    <rect width="42" height="32" rx="7" fill="#100F0E"/>
+    <text x="8" y="22" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="15" font-weight="700" fill="#FFCC00">&gt;_</text>
+  </g>
+  <text x="124" y="226" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="17" font-weight="700" fill="#181613">groundstop</text>
+  <text x="124" y="244" font-size="12" fill="#8A8374">the command line</text>
+  <text x="70" y="275" font-size="13" fill="#3A362F">Every command, and --json on all.</text>
+  <text x="70" y="294" font-size="13" fill="#3A362F">Talks only to the daemon.</text>
+
+  <!-- web app -->
+  <g filter="url(#sh)"><rect x="50" y="330" width="250" height="120" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(70 348)">
+    <rect width="42" height="32" rx="7" fill="#FFFDF8" stroke="#181613" stroke-width="2"/>
+    <line x1="1" y1="10" x2="41" y2="10" stroke="#181613" stroke-width="2"/>
+    <circle cx="7" cy="5.5" r="1.8" fill="#D9483B"/><circle cx="13" cy="5.5" r="1.8" fill="#FFCC00"/><circle cx="19" cy="5.5" r="1.8" fill="#2F9E5B"/>
+    <rect x="8" y="16" width="16" height="3" rx="1.5" fill="#B3AD9F"/><rect x="8" y="22" width="24" height="3" rx="1.5" fill="#D9D2C3"/>
+  </g>
+  <text x="124" y="366" font-size="17" font-weight="700" fill="#181613">web app</text>
+  <text x="124" y="384" font-size="12" fill="#8A8374">optional, in your browser</text>
+  <text x="70" y="415" font-size="13" fill="#3A362F">A page on 127.0.0.1, signed in</text>
+  <text x="70" y="434" font-size="13" fill="#3A362F">with a code that works once.</text>
+
+  <!-- sandbox file -->
+  <g filter="url(#sh)"><rect x="50" y="470" width="250" height="160" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(74 486)">
+    <path d="M0 0 H22 L32 10 V40 H0 Z" fill="#FFFDF8" stroke="#181613" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M22 0 V10 H32" fill="none" stroke="#181613" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="6" y="17" width="16" height="3" rx="1.5" fill="#FFCC00"/><rect x="6" y="24" width="20" height="3" rx="1.5" fill="#B3AD9F"/><rect x="6" y="31" width="13" height="3" rx="1.5" fill="#B3AD9F"/>
+  </g>
+  <text x="124" y="506" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="15.5" font-weight="700" fill="#181613">groundstop.toml</text>
+  <text x="124" y="524" font-size="12" fill="#8A8374">the sandbox file</text>
+  <text x="70" y="557" font-size="13" fill="#3A362F">Folder, model, network, CPUs</text>
+  <text x="70" y="576" font-size="13" fill="#3A362F">and memory. Safe defaults; a field</text>
+  <text x="70" y="595" font-size="13" fill="#3A362F">that widens access waits for</text>
+  <text x="70" y="614" font-size="13" fill="#3A362F"><tspan font-weight="700">your yes</tspan>, bound to a hash.</text>
+
+  <!-- state -->
+  <g filter="url(#sh)"><rect x="50" y="650" width="250" height="140" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(70 666)">
+    <path d="M0 8 H12 L16 12 H40 V34 H0 Z" fill="#ECE7DC" stroke="#181613" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="22" y="18" width="14" height="12" rx="2" fill="#100F0E"/>
+    <path d="M25 18 V14 a4 4 0 0 1 8 0 V18" fill="none" stroke="#100F0E" stroke-width="2"/>
+    <circle cx="29" cy="24" r="1.8" fill="#FFCC00"/>
+  </g>
+  <text x="124" y="686" font-size="17" font-weight="700" fill="#181613">State is folders</text>
+  <text x="124" y="704" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" fill="#8A8374">~/.local/state/groundstop</text>
+  <text x="70" y="737" font-size="13" fill="#3A362F">sandboxes/&lt;id&gt;/ holds it all. File</text>
+  <text x="70" y="756" font-size="13" fill="#3A362F">locks, not process numbers, say</text>
+  <text x="70" y="775" font-size="13" fill="#3A362F">what is alive. Restarts lose nothing.</text>
+
+  <!-- ===== Column B: daemon + model server ===== -->
+  <g filter="url(#sh)"><rect x="350" y="190" width="210" height="260" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(368 206)">
+    <circle cx="18" cy="18" r="18" fill="#100F0E"/>
+    <polyline points="5,19 12,19 15,11 20,26 24,15 27,19 31,19" fill="none" stroke="#FFCC00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="414" y="222" font-size="17" font-weight="700" fill="#181613">daemon</text>
+  <text x="414" y="240" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" fill="#8A8374">groundstop daemon</text>
+  <text x="368" y="276" font-size="12.5" fill="#3A362F">Kept alive by launchd, at</text>
+  <text x="368" y="294" font-size="12.5" fill="#3A362F">every login.</text>
+  <text x="368" y="322" font-size="12.5" fill="#3A362F">API under /v1 on a Unix</text>
+  <text x="368" y="340" font-size="12.5" fill="#3A362F">socket (0600). <tspan font-weight="700">No TCP.</tspan></text>
+  <text x="368" y="368" font-size="12.5" fill="#3A362F">Starts supervisors and model</text>
+  <text x="368" y="386" font-size="12.5" fill="#3A362F">servers, then lets them go.</text>
+  <text x="368" y="414" font-size="12.5" fill="#3A362F">Holds no sandbox in memory.</text>
+
+  <g filter="url(#sh)"><rect x="350" y="510" width="210" height="280" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <g transform="translate(368 526)">
+    <rect x="3" y="3" width="32" height="32" rx="6" fill="#100F0E"/>
+    <rect x="11" y="11" width="16" height="16" rx="2" fill="none" stroke="#FFCC00" stroke-width="2"/>
+    <g stroke="#181613" stroke-width="2" stroke-linecap="round">
+      <line x1="11" y1="0" x2="11" y2="3"/><line x1="19" y1="0" x2="19" y2="3"/><line x1="27" y1="0" x2="27" y2="3"/>
+      <line x1="11" y1="35" x2="11" y2="38"/><line x1="19" y1="35" x2="19" y2="38"/><line x1="27" y1="35" x2="27" y2="38"/>
+    </g>
+  </g>
+  <text x="414" y="542" font-size="17" font-weight="700" fill="#181613">model server</text>
+  <text x="414" y="560" font-size="12" fill="#8A8374">llama.cpp or Splash</text>
+  <text x="368" y="597" font-size="12.5" fill="#3A362F">A <tspan font-weight="700">recipe</tspan> names the files,</text>
+  <text x="368" y="615" font-size="12.5" fill="#3A362F">their checksums, and the</text>
+  <text x="368" y="633" font-size="12.5" fill="#3A362F">runtime that serves them.</text>
+  <text x="368" y="661" font-size="12.5" fill="#3A362F">Starts only if it fits in 85%</text>
+  <text x="368" y="679" font-size="12.5" fill="#3A362F">of memory. Outlives the daemon.</text>
+  <text x="368" y="707" font-size="12.5" fill="#3A362F">Or bring your own: Ollama,</text>
+  <text x="368" y="725" font-size="12.5" fill="#3A362F">LM Studio, any OpenAI-style</text>
+  <text x="368" y="743" font-size="12.5" fill="#3A362F">server on loopback.</text>
+  <rect x="368" y="756" width="174" height="22" rx="11" fill="#FFF4C2"/>
+  <text x="455" y="771" font-size="11.5" font-weight="700" fill="#6B5200" text-anchor="middle">runs on your GPU, offline</text>
+
+  <!-- ===== Column C: supervisor ===== -->
+  <g filter="url(#sh)"><rect x="610" y="190" width="260" height="600" rx="16" fill="#FFFDF8" stroke="#181613" stroke-width="1.6"/></g>
+  <text x="630" y="222" font-size="18" font-weight="800" fill="#181613">supervisor</text>
+  <text x="630" y="241" font-size="12" fill="#8A8374">one per sandbox · outlives the daemon</text>
+
+  <!-- gateway -->
+  <rect x="626" y="258" width="228" height="128" rx="12" fill="#FFF4C2" stroke="#FFCC00" stroke-width="2.5"/>
+  <g transform="translate(640 270)">
+    <path d="M14 0 L28 5 V16 C28 25 21 31 14 34 C7 31 0 25 0 16 V5 Z" fill="#100F0E"/>
+    <path d="M8 17 L12.5 21.5 L20.5 12.5" fill="none" stroke="#FFCC00" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="678" y="285" font-size="16" font-weight="800" fill="#181613">gateway</text>
+  <text x="678" y="302" font-size="12" fill="#6B5200">decides every request</text>
+  <circle cx="646" cy="327" r="5" fill="#2F9E5B"/>
+  <text x="658" y="331" font-size="12.5" fill="#181613">the model, by a fixed name</text>
+  <circle cx="646" cy="348" r="5" fill="#2F9E5B"/>
+  <text x="658" y="352" font-size="12.5" fill="#181613">hosts the policy allows</text>
+  <g transform="translate(641 364)" stroke="#D9483B" stroke-width="2.6" stroke-linecap="round"><line x1="0" y1="0" x2="10" y2="10"/><line x1="10" y1="0" x2="0" y2="10"/></g>
+  <text x="658" y="373" font-size="12.5" fill="#181613"><tspan font-weight="700">everything else</tspan>: refused</text>
+
+  <!-- driver -->
+  <rect x="626" y="400" width="228" height="74" rx="12" fill="#F6F3EC" stroke="#D9D2C3"/>
+  <text x="642" y="423" font-size="14.5" font-weight="700" fill="#181613">driver · gondolin</text>
+  <text x="642" y="443" font-size="12.5" fill="#3A362F">boots the machine; speaks</text>
+  <text x="642" y="461" font-size="12.5" fill="#3A362F">CBOR frames to gondolind</text>
+
+  <!-- relay -->
+  <rect x="626" y="488" width="228" height="74" rx="12" fill="#F6F3EC" stroke="#D9D2C3"/>
+  <text x="642" y="511" font-size="14.5" font-weight="700" fill="#181613">model relay</text>
+  <text x="642" y="531" font-size="12.5" fill="#3A362F">loopback and a token; checks</text>
+  <text x="642" y="549" font-size="12.5" fill="#3A362F">the body, sends it whole</text>
+
+  <!-- reader -->
+  <rect x="626" y="576" width="228" height="74" rx="12" fill="#F6F3EC" stroke="#D9D2C3"/>
+  <text x="642" y="599" font-size="14.5" font-weight="700" fill="#181613">bounded reader</text>
+  <text x="642" y="619" font-size="12.5" fill="#3A362F">guest bytes are hostile: lines,</text>
+  <text x="642" y="637" font-size="12.5" fill="#3A362F">sizes and rates are capped</text>
+
+  <!-- event log -->
+  <rect x="626" y="664" width="228" height="112" rx="12" fill="#100F0E"/>
+  <g transform="translate(640 678)">
+    <rect width="22" height="28" rx="3" fill="#ECE8DF"/>
+    <rect x="4" y="6" width="14" height="2.5" rx="1" fill="#100F0E"/><rect x="4" y="12" width="10" height="2.5" rx="1" fill="#100F0E"/><rect x="4" y="18" width="14" height="2.5" rx="1" fill="#FFCC00"/>
+  </g>
+  <text x="672" y="694" font-size="14.5" font-weight="700" fill="#ECE8DF">event log</text>
+  <text x="672" y="710" font-size="11.5" fill="#B3AD9F">append-only JSON lines</text>
+  <text x="642" y="729" font-size="12.5" fill="#ECE8DF">numbered without gaps; one</text>
+  <text x="642" y="746" font-size="12.5" fill="#ECE8DF"><tspan font-family="ui-monospace, 'SF Mono', Menlo, monospace" fill="#FFCC00">net.decision</tspan> per request;</text>
+  <text x="642" y="763" font-size="12.5" fill="#ECE8DF">the guest's words kept apart</text>
+
+  <!-- ===== Column D: the sandbox VM ===== -->
+  <g filter="url(#shd)"><rect x="920" y="190" width="250" height="600" rx="26" fill="#100F0E"/></g>
+  <rect x="920" y="190" width="14" height="600" fill="url(#hazard)" clip-path="url(#vmclip)"/>
+  <!-- horizon motif -->
+  <circle cx="1128" cy="230" r="16" fill="url(#sky)"/>
+  <rect x="1098" y="250" width="58" height="5" fill="#ECE8DF"/>
+  <text x="950" y="228" font-size="20" font-weight="800" fill="#ECE8DF">the sandbox</text>
+  <text x="950" y="247" font-size="12" fill="#B3AD9F">a libkrun virtual machine,</text>
+  <text x="950" y="263" font-size="12" fill="#B3AD9F">run by gondolind</text>
+  <rect x="950" y="274" width="200" height="22" rx="11" fill="#2A2621"/>
+  <text x="1050" y="289" font-size="11.5" font-weight="700" fill="#FFCC00" text-anchor="middle">everything in here is hostile</text>
+
+  <!-- pi -->
+  <rect x="946" y="310" width="208" height="110" rx="12" fill="#1E1C19" stroke="#3A362F"/>
+  <g transform="translate(960 324)">
+    <circle cx="14" cy="12" r="11" fill="#FFCC00"/>
+    <circle cx="10" cy="11" r="1.8" fill="#100F0E"/><circle cx="18" cy="11" r="1.8" fill="#100F0E"/>
+    <rect x="0" y="26" width="28" height="4" fill="#ECE8DF"/>
+  </g>
+  <text x="998" y="337" font-size="15" font-weight="700" fill="#ECE8DF">pi, the agent</text>
+  <text x="998" y="354" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" fill="#B3AD9F">pi --mode rpc</text>
+  <text x="960" y="382" font-size="12.5" fill="#D8D2C5">Runs here as root, in</text>
+  <text x="960" y="400" font-size="12.5" fill="#D8D2C5">/workspace. Not on your Mac.</text>
+
+  <!-- helpers -->
+  <rect x="946" y="432" width="208" height="112" rx="12" fill="#1E1C19" stroke="#3A362F"/>
+  <text x="960" y="455" font-size="14" font-weight="700" fill="#ECE8DF">its helpers</text>
+  <text x="960" y="475" font-size="12" fill="#D8D2C5"><tspan font-family="ui-monospace, 'SF Mono', Menlo, monospace" fill="#FFCC00">gate.ts</tspan> asks before deleting,</text>
+  <text x="960" y="492" font-size="12" fill="#D8D2C5">installing or going online;</text>
+  <text x="960" y="509" font-size="12" fill="#D8D2C5"><tspan font-family="ui-monospace, 'SF Mono', Menlo, monospace" fill="#FFCC00">kit.ts</tspan> mends weak models'</text>
+  <text x="960" y="526" font-size="12" fill="#D8D2C5">tool calls. Helpers, not walls.</text>
+
+  <!-- workspace -->
+  <rect x="946" y="556" width="208" height="92" rx="12" fill="#1E1C19" stroke="#3A362F"/>
+  <g transform="translate(960 570)">
+    <path d="M0 4 H10 L13 7 H28 V24 H0 Z" fill="none" stroke="#FFCC00" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+  <text x="998" y="588" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="14" font-weight="700" fill="#ECE8DF">/workspace</text>
+  <text x="960" y="614" font-size="12.5" fill="#D8D2C5">a copy of your folder,</text>
+  <text x="960" y="632" font-size="12.5" fill="#D8D2C5">never a live share</text>
+
+  <!-- disk -->
+  <rect x="946" y="660" width="208" height="112" rx="12" fill="#1E1C19" stroke="#3A362F"/>
+  <text x="960" y="684" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="14" font-weight="700" fill="#ECE8DF">disk.img</text>
+  <text x="960" y="704" font-size="12" fill="#D8D2C5">a copy-on-write clone of</text>
+  <text x="960" y="721" font-size="12" fill="#D8D2C5">base.img: Alpine, git, rg,</text>
+  <text x="960" y="738" font-size="12" fill="#D8D2C5">Chromium. Boots in under 1 s.</text>
+  <text x="960" y="759" font-size="11.5" fill="#8A8374">4 CPUs · 2 G · no swap</text>
+
+  <!-- ===== Internet column ===== -->
+  <g font-size="13" fill="#3A362F">
+    <g filter="url(#sh)">
+      <rect x="1240" y="222" width="305" height="32" rx="16" fill="#FFFDF8" stroke="#D9D2C3"/>
+      <rect x="1240" y="262" width="305" height="32" rx="16" fill="#FFFDF8" stroke="#D9D2C3"/>
+      <rect x="1240" y="302" width="305" height="32" rx="16" fill="#FFFDF8" stroke="#D9D2C3"/>
+    </g>
+    <g fill="none" stroke="#8A8374" stroke-width="1.5">
+      <circle cx="1261" cy="238" r="8"/><ellipse cx="1261" cy="238" rx="3.5" ry="8"/><line x1="1253" y1="238" x2="1269" y2="238"/>
+      <circle cx="1261" cy="278" r="8"/><ellipse cx="1261" cy="278" rx="3.5" ry="8"/><line x1="1253" y1="278" x2="1269" y2="278"/>
+      <circle cx="1261" cy="318" r="8"/><ellipse cx="1261" cy="318" rx="3.5" ry="8"/><line x1="1253" y1="318" x2="1269" y2="318"/>
+    </g>
+    <text x="1280" y="243" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12.5">registry.npmjs.org</text>
+    <text x="1280" y="283" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12.5">pypi.org</text>
+    <text x="1280" y="323" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12.5">github.com, and the rest</text>
+  </g>
+
+  <g filter="url(#sh)"><rect x="1240" y="360" width="305" height="300" rx="14" fill="#FFFDF8" stroke="#D9D2C3"/></g>
+  <text x="1260" y="392" font-size="16" font-weight="800" fill="#181613">Network, per sandbox</text>
+  <!-- sealed -->
+  <g transform="translate(1262 414)">
+    <rect x="0" y="12" width="26" height="20" rx="4" fill="#100F0E"/>
+    <path d="M5 12 V7 a8 8 0 0 1 16 0 V12" fill="none" stroke="#100F0E" stroke-width="3"/>
+    <circle cx="13" cy="22" r="2.6" fill="#FFCC00"/>
+  </g>
+  <text x="1302" y="430" font-size="14.5" font-weight="700" fill="#181613">sealed <tspan font-weight="400" fill="#8A8374" font-size="12">the default</tspan></text>
+  <text x="1302" y="449" font-size="12.5" fill="#3A362F">the model, and nothing else</text>
+  <!-- gated -->
+  <g transform="translate(1262 492)" stroke="#181613" stroke-width="3" stroke-linecap="round">
+    <line x1="2" y1="0" x2="2" y2="30"/><line x1="26" y1="0" x2="26" y2="30"/>
+    <line x1="2" y1="10" x2="26" y2="10" stroke="#FFCC00" stroke-width="4"/>
+    <line x1="2" y1="20" x2="26" y2="20" stroke="#FFCC00" stroke-width="4"/>
+  </g>
+  <text x="1302" y="506" font-size="14.5" font-weight="700" fill="#181613">gated</text>
+  <text x="1302" y="525" font-size="12.5" fill="#3A362F">only the hosts you list, with</text>
+  <text x="1302" y="543" font-size="12.5" fill="#3A362F">their ports, methods and paths</text>
+  <!-- open -->
+  <g transform="translate(1262 576)">
+    <rect x="0" y="0" width="26" height="32" rx="2" fill="none" stroke="#181613" stroke-width="2.5"/>
+    <path d="M2 2 L16 6 V34 L2 30 Z" fill="#FFCC00" stroke="#181613" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+  <text x="1302" y="590" font-size="14.5" font-weight="700" fill="#181613">open</text>
+  <text x="1302" y="609" font-size="12.5" fill="#3A362F">any public host; private</text>
+  <text x="1302" y="627" font-size="12.5" fill="#3A362F">addresses stay refused</text>
+  <text x="1260" y="648" font-size="11.5" fill="#8A8374">a wider mode waits for your yes</text>
+
+  <rect x="1240" y="680" width="305" height="110" rx="14" fill="#100F0E"/>
+  <text x="1260" y="708" font-size="13" fill="#ECE8DF">The guest never learns where your</text>
+  <text x="1260" y="727" font-size="13" fill="#ECE8DF">model server lives. DNS answers are</text>
+  <text x="1260" y="746" font-size="13" fill="#ECE8DF">made up, and traffic that is not</text>
+  <text x="1260" y="765" font-size="13" fill="#ECE8DF"><tspan fill="#FFCC00" font-weight="700">HTTP</tspan> never leaves.</text>
+
+  <!-- ============ ARROWS ============ -->
+  <g font-size="10.5" fill="#6B655A" text-anchor="middle">
+    <!-- cli / web -> daemon -->
+    <line x1="302" y1="250" x2="346" y2="250" stroke="#181613" stroke-width="2" marker-end="url(#ai)"/>
+    <text x="325" y="242">/v1</text>
+    <line x1="302" y1="390" x2="346" y2="390" stroke="#181613" stroke-width="2" marker-end="url(#ai)"/>
+    <text x="325" y="382">/v1</text>
+    <!-- daemon -> supervisor -->
+    <line x1="562" y1="300" x2="606" y2="300" stroke="#8A8374" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#am)"/>
+    <text x="585" y="292">starts</text>
+    <!-- daemon -> model server -->
+    <line x1="455" y1="452" x2="455" y2="505" stroke="#8A8374" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#am)"/>
+    <text x="466" y="483" text-anchor="start">starts, lets go</text>
+    <!-- VM -> gateway -->
+    <line x1="918" y1="345" x2="858" y2="345" stroke="#C99700" stroke-width="3" marker-end="url(#ag)"/>
+    <text x="895" y="326">every</text>
+    <text x="895" y="337">request</text>
+    <!-- driver <-> VM -->
+    <line x1="858" y1="437" x2="916" y2="437" stroke="#181613" stroke-width="2" marker-start="url(#ai)" marker-end="url(#ai)"/>
+    <text x="887" y="429">CBOR</text>
+    <!-- VM -> reader -->
+    <line x1="918" y1="613" x2="858" y2="613" stroke="#181613" stroke-width="2" marker-end="url(#ai)"/>
+    <text x="893" y="594">RPC</text>
+    <text x="893" y="605">lines</text>
+    <!-- relay -> model server -->
+    <path d="M624 525 H585 V600 H564" fill="none" stroke="#C99700" stroke-width="3" marker-end="url(#ag)"/>
+    <text x="585" y="500">model</text>
+    <text x="585" y="511">call</text>
+    <!-- gateway -> internet -->
+    <path d="M856 290 H895 V128 H1480 V216" fill="none" stroke="#C99700" stroke-width="3" stroke-dasharray="9 5" marker-end="url(#ag)"/>
+    <rect x="1072" y="117" width="236" height="22" rx="11" fill="#FFF4C2" stroke="#FFCC00"/>
+    <text x="1190" y="132" font-size="11.5" fill="#6B5200" font-weight="700">only what the policy allows, logged</text>
+  </g>
+
+  <!-- ============ BOTTOM BAND: the round trip ============ -->
+  <rect x="30" y="845" width="1540" height="250" rx="22" fill="#100F0E"/>
+  <text x="60" y="880" font-size="12" font-weight="800" fill="#FFCC00" letter-spacing="2.2">THE ROUND TRIP OF YOUR CODE</text>
+  <text x="1540" y="880" font-size="13" fill="#B3AD9F" text-anchor="end" font-style="italic">nothing reaches your folder until you apply</text>
+  <line x1="60" y1="944" x2="1540" y2="944" stroke="#3A362F" stroke-width="2"/>
+
+  <g text-anchor="middle">
+    <!-- 1 folder -->
+    <circle cx="160" cy="944" r="36" fill="#1E1C19" stroke="#ECE8DF" stroke-width="2"/>
+    <path d="M142 932 H153 L157 936 H178 V958 H142 Z" fill="#ECE8DF"/>
+    <circle cx="190" cy="914" r="11" fill="#FFCC00"/><text x="190" y="918" font-size="12" font-weight="800" fill="#100F0E">1</text>
+    <text x="160" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">Your folder</text>
+    <text x="160" y="1027" font-size="12.5" fill="#B3AD9F">stays as it is.</text>
+    <text x="160" y="1045" font-size="12.5" fill="#B3AD9F">Nothing is mounted.</text>
+
+    <!-- 2 copied in -->
+    <circle cx="410" cy="944" r="36" fill="#1E1C19" stroke="#ECE8DF" stroke-width="2"/>
+    <rect x="398" y="930" width="28" height="28" rx="6" fill="none" stroke="#ECE8DF" stroke-width="2.5"/>
+    <path d="M386 944 H414" stroke="#FFCC00" stroke-width="3" stroke-linecap="round"/><path d="M408 938 L415 944 L408 950" fill="none" stroke="#FFCC00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="440" cy="914" r="11" fill="#FFCC00"/><text x="440" y="918" font-size="12" font-weight="800" fill="#100F0E">2</text>
+    <text x="410" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">Copied in</text>
+    <text x="410" y="1027" font-size="12.5" fill="#B3AD9F">with tar, into /workspace;</text>
+    <text x="410" y="1045" font-size="12.5" fill="#B3AD9F">a baseline is kept.</text>
+
+    <!-- 3 agent works -->
+    <circle cx="660" cy="944" r="36" fill="#1E1C19" stroke="#ECE8DF" stroke-width="2"/>
+    <circle cx="660" cy="938" r="12" fill="#FFCC00"/>
+    <circle cx="655.5" cy="937" r="2" fill="#100F0E"/><circle cx="664.5" cy="937" r="2" fill="#100F0E"/>
+    <rect x="644" y="955" width="32" height="4.5" fill="#ECE8DF"/>
+    <circle cx="690" cy="914" r="11" fill="#FFCC00"/><text x="690" y="918" font-size="12" font-weight="800" fill="#100F0E">3</text>
+    <text x="660" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">The agent works</text>
+    <text x="660" y="1027" font-size="12.5" fill="#B3AD9F">edits, builds, tests, opens a</text>
+    <text x="660" y="1045" font-size="12.5" fill="#B3AD9F">browser, inside the machine.</text>
+
+    <!-- 4 copied out -->
+    <circle cx="910" cy="944" r="36" fill="#1E1C19" stroke="#ECE8DF" stroke-width="2"/>
+    <rect x="886" y="930" width="28" height="28" rx="6" fill="none" stroke="#ECE8DF" stroke-width="2.5"/>
+    <path d="M900 944 H928" stroke="#FFCC00" stroke-width="3" stroke-linecap="round"/><path d="M922 938 L929 944 L922 950" fill="none" stroke="#FFCC00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="940" cy="914" r="11" fill="#FFCC00"/><text x="940" y="918" font-size="12" font-weight="800" fill="#100F0E">4</text>
+    <text x="910" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">Copied out, compared</text>
+    <text x="910" y="1027" font-size="12.5" fill="#B3AD9F">after each turn, when you ask,</text>
+    <text x="910" y="1045" font-size="12.5" fill="#B3AD9F">and when it stops.</text>
+
+    <!-- 5 change set -->
+    <circle cx="1160" cy="944" r="36" fill="#1E1C19" stroke="#ECE8DF" stroke-width="2"/>
+    <rect x="1144" y="924" width="32" height="40" rx="4" fill="#ECE8DF"/>
+    <rect x="1149" y="931" width="22" height="5" rx="1" fill="#2F9E5B"/>
+    <rect x="1149" y="940" width="22" height="5" rx="1" fill="#D9483B"/>
+    <rect x="1149" y="949" width="16" height="4" rx="1" fill="#B3AD9F"/>
+    <rect x="1149" y="956" width="19" height="4" rx="1" fill="#B3AD9F"/>
+    <circle cx="1190" cy="914" r="11" fill="#FFCC00"/><text x="1190" y="918" font-size="12" font-weight="800" fill="#100F0E">5</text>
+    <text x="1160" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">A change set</text>
+    <text x="1160" y="1027" font-size="12.5" fill="#B3AD9F" font-family="ui-monospace, 'SF Mono', Menlo, monospace">groundstop sandbox diff</text>
+    <text x="1160" y="1045" font-size="12.5" fill="#B3AD9F">shows every changed file.</text>
+
+    <!-- 6 you decide -->
+    <circle cx="1410" cy="944" r="36" fill="#FFCC00"/>
+    <path d="M1392 945 L1402 955 L1414 935" fill="none" stroke="#100F0E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g stroke="#100F0E" stroke-width="3.2" stroke-linecap="round"><line x1="1418" y1="944" x2="1428" y2="954"/><line x1="1428" y1="944" x2="1418" y2="954"/></g>
+    <circle cx="1440" cy="914" r="11" fill="#ECE8DF"/><text x="1440" y="918" font-size="12" font-weight="800" fill="#100F0E">6</text>
+    <text x="1410" y="1006" font-size="15" font-weight="700" fill="#ECE8DF">You decide</text>
+    <text x="1410" y="1027" font-size="12.5" fill="#B3AD9F"><tspan fill="#ECE8DF" font-weight="700">apply</tspan>, with backups kept,</text>
+    <text x="1410" y="1045" font-size="12.5" fill="#B3AD9F">or <tspan fill="#ECE8DF" font-weight="700">discard</tspan>.</text>
+  </g>
+  <!-- chevrons between steps -->
+  <g fill="none" stroke="#FFCC00" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M279 938 L285 944 L279 950"/><path d="M529 938 L535 944 L529 950"/>
+    <path d="M779 938 L785 944 L779 950"/><path d="M1029 938 L1035 944 L1029 950"/>
+    <path d="M1279 938 L1285 944 L1279 950"/>
+  </g>
+  <line x1="60" y1="1066" x2="1540" y2="1066" stroke="#2A2621"/>
+  <text x="800" y="1084" font-size="12.5" fill="#B3AD9F" text-anchor="middle"><tspan fill="#ECE8DF" font-family="ui-monospace, 'SF Mono', Menlo, monospace">.git</tspan> is never written back  ·  git hooks, <tspan fill="#ECE8DF" font-family="ui-monospace, 'SF Mono', Menlo, monospace">.envrc</tspan> and agent settings wait until you release them  ·  a file you changed meanwhile is a conflict, left alone</text>
+
+  <!-- footer -->
+  <text x="40" y="1126" font-size="12" fill="#8A8374">Groundstop · an early build · real sandboxes on macOS on Apple silicon · Apache-2.0</text>
+  <text x="1560" y="1126" font-size="12" fill="#8A8374" text-anchor="end">dashed: started, then let go · yellow: what crosses the wall</text>
+</svg>

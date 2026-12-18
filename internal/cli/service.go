@@ -179,7 +179,7 @@ func (a *App) cmdStart(args []string) int {
 				names[i] = s.Name
 			}
 			fmt.Fprintf(opt.Out, "\nThe gondolin driver is not set up on this computer yet. Setting up: %s, in %s.\n", strings.Join(names, ", "), rt.Root)
-			if steps[0] == setup.Engine {
+			if steps[0] == setup.Engine && setup.ShippedEngine() == "" {
 				fmt.Fprintln(opt.Out, "Gondolin's engine is built from source, which takes a few minutes the first time.")
 			}
 			ctx, cancel := interruptible()

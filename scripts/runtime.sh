@@ -18,6 +18,11 @@
 # Safe to run again: each step replaces what an earlier run left.
 #
 # Settings (environment):
+#   GONDOLIN_ENGINE_DIR  an engine already built: gondolind, gondolin, ENGINE
+#                      and krun-runner/, as a release of Groundstop ships it
+#                      in libexec/groundstop/engine. It is copied, so neither
+#                      git nor cargo is needed, and nothing is downloaded but
+#                      the guest's kernel.
 #   GONDOLIN_SRC       a checkout of Gondolin to build from. Without it the
 #                      pinned commit is cloned into <data>/src/gondolin.
 #   KRUN_RUNNER_DIR    a folder with bin/gondolin-krun-runner and lib/ to copy.
@@ -28,6 +33,8 @@
 #                      names a build by the checksums of its files, and
 #                      checks the files it downloads against them. An image
 #                      named here is used as Gondolin resolves it, unchecked.
+#   GROUNDSTOP_ENGINE_ONLY=1  stop after the engine and the runner, as
+#                      scripts/dist.sh does to package them.
 set -euo pipefail
 
 GONDOLIN_REPO="https://github.com/earendil-works/gondolin.git"
@@ -52,9 +59,25 @@ clone() {
 }
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || die "this script knows macOS on Apple silicon only; the Linux driver is not built yet"
-command -v cargo >/dev/null || die "cargo is needed to build Gondolin's engine (brew install rust)"
 mkdir -p "$DATA/engine" "$DATA/guest" "$DATA/images" "$DATA/agent"
 chmod 700 "$DATA"
+RUNNER="$DATA/engine/krun-runner"
+
+if [ -n "${GONDOLIN_ENGINE_DIR:-}" ]; then
+say "Gondolin's engine, as shipped ($GONDOLIN_ENGINE_DIR)"
+E="$GONDOLIN_ENGINE_DIR"
+for f in gondolind gondolin ENGINE krun-runner/bin/gondolin-krun-runner; do
+  [ -e "$E/$f" ] || die "$E has no $f: not an engine a release of Groundstop ships"
+done
+for bin in gondolind gondolin; do
+  install -m 755 "$E/$bin" "$DATA/engine/$bin"
+done
+rm -rf "$RUNNER"; mkdir -p "$RUNNER"
+cp -R "$E/krun-runner/." "$RUNNER/"
+for f in ENGINE LICENSE; do [ ! -e "$E/$f" ] || cp "$E/$f" "$DATA/engine/$f"; done
+"$DATA/engine/gondolin" version
+else
+command -v cargo >/dev/null || die "cargo is needed to build Gondolin's engine (brew install rust)"
 
 say "Gondolin's engine"
 SRC="${GONDOLIN_SRC:-}"
@@ -74,10 +97,10 @@ have="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
 for bin in gondolind gondolin; do
   install -m 755 "$SRC/native/target/release/$bin" "$DATA/engine/$bin"
 done
+cp "$SRC/LICENSE" "$DATA/engine/LICENSE"
 "$DATA/engine/gondolin" version
 
 say "The libkrun runner"
-RUNNER="$DATA/engine/krun-runner"
 if [ -n "${KRUN_RUNNER_DIR:-}" ]; then
   [ -x "$KRUN_RUNNER_DIR/bin/gondolin-krun-runner" ] || die "$KRUN_RUNNER_DIR has no bin/gondolin-krun-runner"
   rm -rf "$RUNNER"; mkdir -p "$RUNNER"
@@ -90,10 +113,16 @@ else
   [ "$got" = "$RUNNER_SHA512" ] || die "the runner's checksum is $got, not the pinned one: not installed"
   tar -xzf "$tmp/runner.tgz" -C "$tmp"
   rm -rf "$RUNNER"; mkdir -p "$RUNNER"
-  cp -R "$tmp/package/bin" "$tmp/package/lib" "$RUNNER/"
+  cp -R "$tmp/package/bin" "$tmp/package/lib" "$tmp/package/LICENSE" "$RUNNER/"
 fi
 chmod 755 "$RUNNER/bin/gondolin-krun-runner"
 ls "$RUNNER/bin" "$RUNNER/lib"
+# What this engine is, so that a release can tell an engine of its own from
+# an older one: the commit of Gondolin it was built from, and the runner.
+printf 'gondolin %s\nkrun-runner %s\n' "$have" "${KRUN_RUNNER_DIR:-$RUNNER_VERSION}" > "$DATA/engine/ENGINE"
+fi
+cat "$DATA/engine/ENGINE"
+[ -z "${GROUNDSTOP_ENGINE_ONLY:-}" ] || exit 0
 
 say "The guest's kernel ($GUEST_IMAGE)"
 # inspect fetches the image from Gondolin's registry when it is not here yet

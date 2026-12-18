@@ -414,7 +414,11 @@ func TestAddFromHub(t *testing.T) {
 	head := ggufHeader("llama", 32, 32, 8, 4096, 131072, "{% if enable_thinking %}<think>{% endif %}{{ tools }}")
 	small := append(append([]byte{}, head...), make([]byte, 1000)...)
 	big := append(append([]byte{}, head...), make([]byte, 5000)...)
-	files := map[string][]byte{"Tiny-Q4_K_M.gguf": small, "Tiny-Q8_0.gguf": big, "mmproj-F16.gguf": []byte("tower")}
+	// A draft model and an importance matrix beside the quants, smaller
+	// than all of them: neither is a quant, nor is its header read.
+	draft := append(ggufHeader("eagle3", 1, 32, 8, 4096, 131072, ""), make([]byte, 10)...)
+	files := map[string][]byte{"Tiny-Q4_K_M.gguf": small, "Tiny-Q8_0.gguf": big, "mmproj-F16.gguf": []byte("tower"),
+		"eagle3-Tiny-BF16.gguf": draft, "Tiny-imatrix.gguf": []byte("not a model")}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/models/org/Tiny-GGUF/revision/main":
@@ -450,6 +454,9 @@ func TestAddFromHub(t *testing.T) {
 	}
 	if !r.Serve.Images || len(r.Role("mmproj")) != 1 {
 		t.Error("the vision tower was not taken")
+	}
+	if r.Shape.Arch != "llama" || len(res.Quants) != 2 {
+		t.Errorf("arch %q, %d quants: the draft model was taken for a quant", r.Shape.Arch, len(res.Quants))
 	}
 	// 8 KV heads x (128+128) x 2 bytes x 32 layers
 	if r.Shape.KVBytesPerTokenF16 != 8*256*2*32 {

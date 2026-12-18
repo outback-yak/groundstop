@@ -52,7 +52,7 @@ func quants(files []hf.File) []Quant {
 	for _, f := range files {
 		base := path.Base(f.Path)
 		lower := strings.ToLower(base)
-		if !strings.HasSuffix(lower, ".gguf") || strings.Contains(lower, "mmproj") || strings.HasPrefix(f.Path, "MTP/") {
+		if !strings.HasSuffix(lower, ".gguf") || strings.Contains(lower, "mmproj") || strings.HasPrefix(f.Path, "MTP/") || notAModel(lower) {
 			continue
 		}
 		stem := shardRe.ReplaceAllString(base, ".gguf")
@@ -75,6 +75,24 @@ func quants(files []hf.File) []Quant {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Bytes < out[j].Bytes })
 	return out
+}
+
+// notAModel says whether a GGUF file a repository ships beside the model is
+// something else: a draft model for speculative decoding (ggml-org's
+// eagle3-gpt-oss-20b-Q8_0.gguf) or an importance matrix (bartowski's
+// *-imatrix.gguf). Taken for a quant, such a file was often the smallest, so
+// its header was read for the model's shape: the KV cache came out as a
+// draft's, or as nothing at all.
+func notAModel(lowerBase string) bool {
+	if strings.HasPrefix(lowerBase, "eagle") || strings.HasPrefix(lowerBase, "dflash") {
+		return true
+	}
+	for _, s := range []string{"imatrix", "-draft", "_draft", "-dflash"} {
+		if strings.Contains(lowerBase, s) {
+			return true
+		}
+	}
+	return false
 }
 
 var quantRe = regexp.MustCompile(`(?i)((?:UD-)?(?:I?Q\d+(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_MOE)?))\.gguf$`)
@@ -150,6 +168,9 @@ func (s Store) Add(ctx context.Context, c *hf.Client, opt AddOptions) (*AddResul
 		return nil, fmt.Errorf("%s: reading the model's header: %w", qs[0].Files[0].Path, err)
 	}
 	shape := meta.Shape()
+	if shape.Arch == "" {
+		return nil, fmt.Errorf("%s: its header names no architecture, so it is not a model Groundstop can size; write the recipe by hand", qs[0].Files[0].Path)
+	}
 	tmpl := gguf.ReadTemplate(shape.ChatTemplate)
 	res.Supports = rts.Supports(rt, shape.Arch)
 	switch res.Supports {

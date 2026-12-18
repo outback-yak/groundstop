@@ -63,11 +63,11 @@ func TestMissing(t *testing.T) {
 func TestReady(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	err := Ready([]Step{Engine, Agent})
+	err := Ready(Options{}, []Step{Engine, Agent})
 	if err == nil || !strings.Contains(err.Error(), "cargo") || !strings.Contains(err.Error(), "git") || !strings.Contains(err.Error(), "groundstop start") {
 		t.Errorf("ready without git and cargo: %v", err)
 	}
-	if err := Ready([]Step{Agent, BaseDisk}); err != nil {
+	if err := Ready(Options{}, []Step{Agent, BaseDisk}); err != nil {
 		t.Errorf("the agent and the disk need neither: %v", err)
 	}
 	// rustup's cargo is found where rustup puts it.
@@ -79,8 +79,58 @@ func TestReady(t *testing.T) {
 	if err := os.WriteFile(cargoBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Ready([]Step{Engine}); err == nil || strings.Contains(err.Error(), "cargo") {
+	if err := Ready(Options{}, []Step{Engine}); err == nil || strings.Contains(err.Error(), "cargo") {
 		t.Errorf("ready with rustup's cargo and no git: %v", err)
+	}
+}
+
+// A release ships the engine: then neither git nor cargo is needed.
+func TestReadyShipped(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	if err := Ready(Options{Shipped: t.TempDir()}, []Step{Engine, Agent}); err != nil {
+		t.Errorf("a shipped engine needs no tools: %v", err)
+	}
+}
+
+// An engine in the data directory that is not the one the release ships
+// (an older release's, or one built from source) is installed again; one
+// that config.toml places elsewhere is left alone.
+func TestStaleEngine(t *testing.T) {
+	rt := hostconfig.Runtime{Root: t.TempDir()}
+	shipped := t.TempDir()
+	write := func(p, s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := rt.Gondolin()
+	for _, p := range []string{g.Gondolind, g.KrunRunner, g.Kernel, g.Initrd, filepath.Join(g.AgentDir, "bin", "pi"), g.BaseDisk} {
+		write(p, "")
+	}
+	write(filepath.Join(shipped, "ENGINE"), "gondolin new\n")
+	opt := Options{Runtime: rt, Parts: g, Shipped: shipped}
+	if got := Missing(opt); !reflect.DeepEqual(got, []Step{Engine}) {
+		t.Errorf("an engine with no stamp (built from source): missing %v", got)
+	}
+	write(filepath.Join(rt.Engine(), "ENGINE"), "gondolin old\n")
+	if got := Missing(opt); !reflect.DeepEqual(got, []Step{Engine}) {
+		t.Errorf("an older release's engine: missing %v", got)
+	}
+	write(filepath.Join(rt.Engine(), "ENGINE"), "gondolin new\n")
+	if got := Missing(opt); len(got) != 0 {
+		t.Errorf("the shipped engine, installed: missing %v", got)
+	}
+	write(filepath.Join(rt.Engine(), "ENGINE"), "gondolin old\n")
+	elsewhere := g
+	elsewhere.Gondolind = filepath.Join(t.TempDir(), "gondolind")
+	write(elsewhere.Gondolind, "")
+	if got := Missing(Options{Runtime: rt, Parts: elsewhere, Shipped: shipped}); len(got) != 0 {
+		t.Errorf("an engine config.toml places elsewhere: missing %v", got)
 	}
 }
 

@@ -217,8 +217,12 @@ func (a *App) onboarding(layout statedir.Layout) onboard.Report {
 
 	if parts := report.Step(onboard.StepParts); parts != nil && parts.State == onboard.Todo {
 		if rt, cfg, err := imageParts(); err == nil {
+			opt := setup.Options{Runtime: rt, Parts: cfg}
 			tools := onboard.Check{Name: "tools", OK: true, Detail: "git and Rust's cargo, to build the engine"}
-			if err := setup.Ready(setup.Missing(setup.Options{Runtime: rt, Parts: cfg})); err != nil {
+			if setup.ShippedEngine() != "" {
+				tools.Detail = "none needed: the engine came with this release"
+			}
+			if err := setup.Ready(opt, setup.Missing(opt)); err != nil {
 				tools.OK, tools.Detail = false, err.Error()
 				tools.Fix = "install them, then: groundstop setup"
 			}
@@ -275,10 +279,11 @@ func setupPlan(r onboard.Report, model string, noSandbox bool, layout statedir.L
 		}
 		return onboard.Blocked
 	}
-	const (
-		daemonText = "start the daemon as a login service for your user (no administrator rights; its state is kept in %s)"
-		partsText  = "install what sandboxes run on: the engine, built from source, the agent and the base disk (a few minutes, about 2.5 GB)"
-	)
+	const daemonText = "start the daemon as a login service for your user (no administrator rights; its state is kept in %s)"
+	partsText := "install what sandboxes run on: the engine, built from source, the agent and the base disk (a few minutes, about 2.5 GB)"
+	if setup.ShippedEngine() != "" {
+		partsText = "install what sandboxes run on: the engine this release ships, the agent and the base disk (a minute or two, about 2.5 GB)"
+	}
 	// "groundstop start" does both: it starts the daemon and installs what
 	// is missing.
 	dmn, parts := state(onboard.StepDaemon), state(onboard.StepParts)

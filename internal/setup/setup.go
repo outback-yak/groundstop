@@ -7,6 +7,11 @@
 // the engine (Gondolin's engine, the libkrun runner and the guest's kernel:
 // scripts/runtime.sh, "make runtime"), the agent ("groundstop image agent")
 // and the base disk ("groundstop image build").
+//
+// A release of Groundstop ships the engine already built, beside the binary
+// in libexec/groundstop/engine (scripts/dist.sh). The engine step then copies
+// it, and needs neither git nor cargo; without it, the step builds the engine
+// from source.
 package setup
 
 import (
@@ -51,6 +56,56 @@ type Options struct {
 	Parts hostconfig.Gondolin
 	// Out takes the progress of every step.
 	Out io.Writer
+	// Shipped is the engine a release ships beside the binary; "" looks for
+	// it there (ShippedEngine). Tests name one.
+	Shipped string
+}
+
+func (opt Options) shipped() string {
+	if opt.Shipped != "" {
+		return opt.Shipped
+	}
+	return ShippedEngine()
+}
+
+// ShippedEngine returns the folder of the engine a release of Groundstop
+// ships, libexec/groundstop/engine beside the folder of the binary (a
+// symbolic link to the binary, as Homebrew makes, is followed), or
+// $GROUNDSTOP_ENGINE_DIR. It returns "" for a binary built from a checkout,
+// which ships none.
+func ShippedEngine() string {
+	if dir := os.Getenv("GROUNDSTOP_ENGINE_DIR"); dir != "" {
+		return dir
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	dir := filepath.Join(filepath.Dir(filepath.Dir(exe)), "libexec", "groundstop", "engine")
+	if !exists(filepath.Join(dir, "ENGINE")) || !exists(filepath.Join(dir, "gondolind")) {
+		return ""
+	}
+	return dir
+}
+
+// stale says whether the engine in the data directory is another one than
+// the release ships: an older release's, or one built from source. Only an
+// engine in the data directory is replaced; one config.toml places
+// elsewhere is the user's.
+func stale(opt Options) bool {
+	shipped := opt.shipped()
+	if shipped == "" || opt.Parts.Gondolind != opt.Runtime.Gondolin().Gondolind {
+		return false
+	}
+	want, err := os.ReadFile(filepath.Join(shipped, "ENGINE"))
+	if err != nil {
+		return false
+	}
+	have, err := os.ReadFile(filepath.Join(opt.Runtime.Engine(), "ENGINE"))
+	return err != nil || string(have) != string(want)
 }
 
 // Missing returns the steps whose parts are not in place, in the order they
@@ -68,6 +123,7 @@ func Missing(opt Options) []Step {
 	if (agent || disk) && !exists(opt.Runtime.StockRootFS()) {
 		engine = true
 	}
+	engine = engine || stale(opt)
 	if engine {
 		steps = append(steps, Engine)
 	}
@@ -88,7 +144,7 @@ func Run(ctx context.Context, opt Options) error {
 	if len(steps) == 0 {
 		return nil
 	}
-	if err := Ready(steps); err != nil {
+	if err := Ready(opt, steps); err != nil {
 		return err
 	}
 	for i, s := range steps {
@@ -120,10 +176,11 @@ func Run(ctx context.Context, opt Options) error {
 }
 
 // Ready says what this computer lacks to run the steps, before any of them
-// starts: building Gondolin's engine needs git and Rust's cargo.
-func Ready(steps []Step) error {
+// starts: building Gondolin's engine needs git and Rust's cargo, unless a
+// release shipped the engine.
+func Ready(opt Options, steps []Step) error {
 	for _, s := range steps {
-		if s != Engine {
+		if s != Engine || opt.shipped() != "" {
 			continue
 		}
 		var lack []string
@@ -159,6 +216,9 @@ func cargo() string {
 func runEngine(ctx context.Context, opt Options) error {
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", scripts.Runtime, "runtime.sh")
 	env := append(os.Environ(), "GROUNDSTOP_DATA_DIR="+opt.Runtime.Root, "GROUNDSTOP_SETUP=1")
+	if shipped := opt.shipped(); shipped != "" {
+		env = append(env, "GONDOLIN_ENGINE_DIR="+shipped)
+	}
 	if dir := filepath.Dir(cargo()); dir != "." {
 		env = append(env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
