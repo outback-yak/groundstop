@@ -357,6 +357,12 @@ exactly these keys in this order:
   hash was accepted earlier: the caller is working from a stale view of the file.
 - A sandbox file sent as JSON through the API has no path, so its acceptance is never
   remembered. Each such request carries the hash.
+- The user may choose the network policy when starting a sandbox, as they may change it once it
+  runs (section 7). A policy sent with the request (`network`, section 13) is the user's choice
+  and needs no acceptance. It takes the place of the file's `[network]` section, of which
+  nothing is then used: the file's section is read as the sealed default before the widening
+  fields and the hash are computed. So an acceptance given beside a chosen policy never covers
+  a network the file asked for, and the same file started without a chosen policy asks again.
 
 ### 4.2 Reading the file
 
@@ -568,6 +574,9 @@ Rules for every mode:
   API, and the agent is told (section 9.1). Nothing the guest sends can change them. Moving to
   `open`, or turning registries on, asks the user to confirm in every interface; moving towards
   `sealed` does not.
+- The user can also choose them when starting a sandbox (section 4.1), with the same
+  confirmation. An interface MUST NOT carry such a choice over to the next sandbox: each one
+  starts sealed unless the user widens it again.
 
 ### 7.1 Rules
 

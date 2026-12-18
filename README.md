@@ -424,7 +424,9 @@ listed, but no sandbox can use one yet, because the gateway does not handle secr
   set, and an overview of the host. It starts, stops, renames and removes sandboxes (rename
   from the More menu, the command palette, or a double-click on the title) and starts model
   servers. A new sandbox starts in a new, empty folder unless you pick one from the composer's
-  attachments menu (the paperclip), which also attaches images to the first message. Settings
+  attachments menu (the paperclip), which also attaches images to the first message. The
+  composer also sets the seal a sandbox starts with: sealed, gated with the package registries,
+  or open; it asks before it widens, and the next sandbox starts sealed again. Settings
   hold the appearance, notifications, how new sandboxes are named (by their model, by the first
   words of the task, or after the folder), the health checks and Sign out.
   It loads nothing from outside and never puts a sandbox's text into the page as markup.

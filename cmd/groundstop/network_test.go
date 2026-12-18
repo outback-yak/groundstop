@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -349,4 +350,84 @@ func netGet(h *harness, path string) (int, error) {
 	}
 	resp.Body.Close()
 	return resp.StatusCode, nil
+}
+
+// A network policy in the create request is the user's own choice: the
+// sandbox starts with it, it takes the place of the sandbox file's network
+// section, and it needs no acceptance. What else the file asks for still
+// does, and the file's own network section is never accepted by it.
+func TestNetworkChosenAtTheStart(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.startDaemon("--driver", "fake")
+	ctx := context.Background()
+	refused := func(req api.CreateRequest) *api.Acceptance {
+		t.Helper()
+		_, err := h.cl.Create(ctx, req)
+		var apiErr *api.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != api.CodeAcceptanceRequired || apiErr.Acceptance == nil {
+			t.Fatalf("create %+v: %v, want an acceptance request", req, err)
+		}
+		return apiErr.Acceptance
+	}
+
+	// Open from the first moment, with nothing to accept and no change recorded.
+	sb, err := h.cl.Create(ctx, api.CreateRequest{Path: h.project(""), Network: &api.NetworkRequest{Mode: netStr("open")}})
+	if err != nil || sb.Network == nil || sb.Network.Mode != "open" || sb.NetworkMode != "open" || sb.AcceptedHash != "" {
+		t.Fatalf("a sandbox started open: %+v, %v", sb, err)
+	}
+	h.eventually("the machine to run", func() bool { return h.get(sb.ID).Machine == store.MachineRunning })
+	if n, err := h.cl.Network(ctx, sb.ID); err != nil || n.Mode != "open" {
+		t.Fatalf("GET network of a sandbox started open: %+v, %v", n, err)
+	}
+	if evs := h.policyEvents(sb.ID); len(evs) != 0 {
+		t.Errorf("policy.changed events of a sandbox that started open: %v", evs)
+	}
+
+	// The file's hosts are not used: the request's policy is the whole policy.
+	gated := h.project("[network]\nmode = \"gated\"\n[[network.allow]]\nhost = \"files.example.com\"\n")
+	sb, err = h.cl.Create(ctx, api.CreateRequest{Path: gated, Network: &api.NetworkRequest{Mode: netStr("gated"), Registries: netBool(true)}})
+	if err != nil || sb.Network == nil || sb.Network.Mode != "gated" || !sb.Network.Registries || len(sb.Network.Allow) != 0 || sb.AcceptedHash != "" {
+		t.Fatalf("gated with the registries, over a file that lists a host: %+v, %v", sb.Network, err)
+	}
+	// Sealed by the user, whatever the file asks.
+	sb, err = h.cl.Create(ctx, api.CreateRequest{Path: gated, Network: &api.NetworkRequest{Mode: netStr("sealed")}})
+	if err != nil || sb.Network == nil || sb.Network.Mode != "sealed" || len(sb.Network.Allow) != 0 {
+		t.Fatalf("sealed over a file that asks for more: %+v, %v", sb.Network, err)
+	}
+	// Without a choice the file still asks, and is still refused: starting it
+	// with a policy of the user's accepted nothing of the file's.
+	if acc := refused(api.CreateRequest{Path: gated}); !strings.HasPrefix(fieldNames(acc), "network.mode") {
+		t.Fatalf("the file's own network section: %+v", acc)
+	}
+
+	// What else a file asks for still needs accepting, and the hash covers
+	// that alone.
+	apply := h.project("[workspace]\napply = \"auto\"\n[network]\nmode = \"open\"\n")
+	acc := refused(api.CreateRequest{Path: apply, Network: &api.NetworkRequest{Mode: netStr("open")}})
+	if fieldNames(acc) != "workspace.apply" {
+		t.Fatalf("fields to accept beside a chosen policy: %s", fieldNames(acc))
+	}
+	sb, err = h.cl.Create(ctx, api.CreateRequest{Path: apply, Accept: acc.Hash, Network: &api.NetworkRequest{Mode: netStr("open")}})
+	if err != nil || sb.Network == nil || sb.Network.Mode != "open" || sb.AcceptedHash != acc.Hash {
+		t.Fatalf("accepted beside a chosen policy: %+v, %v", sb, err)
+	}
+	// That acceptance was of workspace.apply. The file's open network is
+	// still its own request, with a hash of its own.
+	if again := refused(api.CreateRequest{Path: apply}); again.Hash == acc.Hash || fieldNames(again) != "workspace.apply network.mode" {
+		t.Fatalf("the file with its own network section: %s, same hash %t", fieldNames(again), again.Hash == acc.Hash)
+	}
+
+	// A policy that is not one is refused, and starts nothing.
+	before := h.count()
+	for _, bad := range []api.NetworkRequest{{Mode: netStr("wide")}, {Mode: netStr("gated"), Allow: &[]string{"not a host"}}} {
+		_, err := h.cl.Create(ctx, api.CreateRequest{Path: h.project(""), Network: &bad})
+		var apiErr *api.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != api.CodeBadRequest {
+			t.Errorf("create with the policy %+v: %v, want a bad request", bad, err)
+		}
+	}
+	if h.count() != before {
+		t.Error("a refused policy started a sandbox")
+	}
 }

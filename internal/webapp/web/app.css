@@ -519,7 +519,6 @@ code.tex { color: var(--ink-2); }
 .ctl { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: 9px; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; min-width: 0; transition: background .12s, color .12s; }
 button.ctl:hover:not(:disabled) { background: var(--raised); color: var(--ink); }
 .ctl .t { overflow: hidden; text-overflow: ellipsis; max-width: 26ch; }
-.ctl.static { cursor: default; }
 .chint { font-size: 12px; color: var(--ink-3); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sendbtn { width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; flex: none; transition: transform .1s, opacity .12s, background .12s; }
 .sendbtn:hover:not(:disabled) { transform: scale(1.05); }
@@ -794,7 +793,6 @@ body.compact .welcome { font-size: 28px; }
   .ov { padding: 14px 14px 30px; }
   .welcome { font-size: 26px; }
   .chint, .ctl .t { display: none; }
-  .ctl.static { display: none; }
 }
 @media (max-width: 560px) {
   .band, .band.with-host { grid-template-columns: minmax(0, 1fr); }

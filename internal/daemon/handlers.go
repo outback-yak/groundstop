@@ -270,10 +270,26 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
 		return
 	}
+	// A network policy in the request is the user's own choice. It takes
+	// the place of the file's network section, so the file's is put back to
+	// the sealed default before anything is asked: nothing of it is used,
+	// nothing of it needs accepting, and the acceptance that is remembered
+	// for this file never covers a policy the file did not ask for.
+	var net *store.NetStatus
+	if req.Network != nil {
+		chosen, err := supervisor.ChangeNet(store.NetStatus{}, *req.Network)
+		if err != nil {
+			d.dropScratch(scratch)
+			writeError(w, http.StatusBadRequest, api.CodeBadRequest, "network: "+err.Error())
+			return
+		}
+		net = &chosen
+		loaded.File.Network = sandboxfile.Defaults().Network
+	}
 	mode := d.namingMode()
 	name := initialName(fileName, loaded.File.Name, loaded.File.Agent.Task, mode)
 	id, apiErr := d.acceptAndCreate(loaded, req.Accept, agentStart{
-		Thinking: req.Thinking, ApprovalMode: req.ApprovalMode, Name: name,
+		Thinking: req.Thinking, ApprovalMode: req.ApprovalMode, Name: name, Net: net,
 	})
 	if apiErr != nil {
 		d.dropScratch(scratch)
@@ -305,10 +321,12 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // agentStart is what a new sandbox starts with besides its sandbox file:
-// the agent's settings, and the sandbox's name (naming.go).
+// the agent's settings, the sandbox's name (naming.go), and the network
+// policy the user chose in place of the file's, if any.
 type agentStart struct {
 	Thinking, ApprovalMode string
 	Name                   store.Name
+	Net                    *store.NetStatus
 }
 
 func checkAgentStart(thinking, mode string) error {
@@ -409,8 +427,11 @@ func (d *Daemon) createSandbox(loaded *sandboxfile.Loaded, acceptedHash string, 
 	if err := store.WriteName(building, start.Name); err != nil {
 		return "", err
 	}
+	// The supervisor keeps a policy it finds in the state, as it keeps one
+	// the user changed while the sandbox was stopped.
 	if err := store.WriteState(building, store.State{
 		State: store.StateStarting, StateSource: store.SourceHost, Machine: store.MachineOff, Updated: store.Now(),
+		Net: start.Net,
 	}); err != nil {
 		return "", err
 	}

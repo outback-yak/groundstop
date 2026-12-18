@@ -57,6 +57,13 @@ type CreateRequest struct {
 	// level, and "auto" or "ask". Empty means medium and auto.
 	Thinking     string `json:"thinking,omitempty"`
 	ApprovalMode string `json:"approval_mode,omitempty"`
+	// Network is the network policy the user chose for this sandbox. It
+	// takes the place of the sandbox file's network section, of which
+	// nothing is used: a field left out here is the sealed default, not
+	// the file's value. It is the user's own choice, as a change after the
+	// start is (POST network), so it needs no acceptance; what else the
+	// file asks for still does.
+	Network *NetworkRequest `json:"network,omitempty"`
 }
 
 // Sandbox describes one sandbox.

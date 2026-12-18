@@ -85,6 +85,19 @@ function usedOf(part, whole) {
   return unit(a) === unit(b) ? a.slice(0, a.length - unit(a).length).trim() + " / " + b : a + " / " + b;
 }
 
+/**
+ * The seals a sandbox can be started with, besides sealed. policy is the create request's network
+ * (docs/API.md): the whole policy, used in place of the sandbox file's. ask is what the user
+ * confirms first, as in the sidebar: the title, the text and the button.
+ */
+const START_NET = {
+  registries: { label: "Gated: package registries", short: "Gated", policy: { mode: "gated", registries: true },
+    desc: "The model and package downloads.",
+    ask: ["Let the package registries through?", "For downloads only, from the first moment of this sandbox. Hosts of your own are added in its sidebar once it runs. " + REGISTRY_WARNING, "Allow registries"] },
+  open: { label: "Open", short: "Open", policy: { mode: "open" }, desc: NET.open.desc,
+    ask: ["Start with the seal open?", "The agent will reach any public host from its first moment, so anything it reads can leave. Every request is logged, and this computer and private networks stay out of reach.", "Use Open"] },
+};
+
 function openNewSandbox() {
   const v = { kind: "new", shown: {}, busy: false, closed: false, thinking: store.get("groundstop-thinking") || "", approvals: store.get("groundstop-approvals") || "" };
   if (!own(THINK, v.thinking)) v.thinking = "";
@@ -95,6 +108,10 @@ function openNewSandbox() {
   // go with the first message, as they do in a sandbox's own composer.
   v.attached = false;
   v.images = [];
+  // The seal the sandbox starts with: "" is sealed (or what the folder's sandbox file asks, once
+  // accepted), else a key of START_NET. It is chosen for each sandbox and never remembered: a
+  // seal that was opened once must not open the next sandbox too.
+  v.net = "";
   v.fileInput = h("input", { type: "file", accept: IMAGE_TYPES.join(","), multiple: true, hidden: true, tabindex: "-1" });
   v.imageTray = h("div", { class: "attach-tray", hidden: true });
   v.path = h("input", { type: "text", class: "mono", placeholder: "/path/to/a/project", "aria-label": "Project folder", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
@@ -102,7 +119,7 @@ function openNewSandbox() {
   v.recentBtn = h("button", { class: "icon", type: "button", "aria-label": "Recent folders", "aria-haspopup": "menu", title: "Recent folders" }, icon("clock"));
   v.detach = h("button", { class: "icon", type: "button", "aria-label": "Remove the folder", title: "Start in a new, empty folder instead (Esc)" }, icon("x"));
   v.attach = h("button", { class: "ctl", type: "button", "aria-label": "Attachments", "aria-haspopup": "menu", title: "Attach a folder or images" }, icon("clip"), h("span", { class: "t", text: "Attach" }));
-  v.sealText = h("span", { class: "t" });
+  v.sealBtn = h("button", { class: "ctl", type: "button", "aria-haspopup": "menu", title: "What the sandbox can reach from its first moment. You can change it later, in the sandbox's sidebar." });
   v.task = h("textarea", { rows: "3", "aria-label": "Task", placeholder: "Describe the task (optional). You can keep talking to the agent afterwards." });
   v.thinkBtn = h("button", { class: "ctl", type: "button", "aria-haspopup": "menu", title: "How long the agent thinks before it acts" });
   v.apprBtn = h("button", { class: "ctl", type: "button", "aria-haspopup": "menu", title: "Whether what the agent asks waits for you" });
@@ -115,8 +132,7 @@ function openNewSandbox() {
   const composer = h("div", { class: "composer hero-composer" }, v.tray, v.field, v.imageTray,
     v.task, v.fileInput,
     h("div", { class: "ctools" }, v.attach,
-      h("span", { class: "ctl static", title: "A sandbox is sealed unless its folder's sandbox file asks for more, and you are asked before that is allowed." }, netIcon("sealed", 17), v.sealText),
-      v.thinkBtn, v.apprBtn, h("span", { class: "spacer" }), v.hint, v.send));
+      v.sealBtn, v.thinkBtn, v.apprBtn, h("span", { class: "spacer" }), v.hint, v.send));
   v.root = h("section", { class: "view" }, h("div", { class: "ov new-page" }, h("div", { class: "ov-inner narrow" },
     h("div", { class: "ov-top" }, h("button", { class: "icon side-toggle", type: "button", "aria-label": "Show sandboxes", "data-side": true }, icon("side")), heroMark()),
     h("div", { class: "hero" }, v.headline, h("p", { class: "lede", text: "Say what the agent should do, in a folder of yours or a new one. Its work comes back as changes you review." })),
@@ -137,6 +153,7 @@ function openNewSandbox() {
     } else if (v.task.value.trim()) request.task = v.task.value;
     if (v.thinking) request.thinking = v.thinking;
     if (v.approvals) request.approval_mode = v.approvals;
+    if (own(START_NET, v.net)) request.network = START_NET[v.net].policy;
     startSandbox(v, request, "");
   };
   const usePath = (dir) => { setAttached(v, true); v.path.value = dir; clearAcceptance(v); syncStart(v); v.task.focus(); };
@@ -185,6 +202,22 @@ function openNewSandbox() {
   });
   v.thinkBtn.addEventListener("click", () => menu(v.thinkBtn, [{ heading: "Thinking at the start" }, { label: "The default", hint: "Medium, unless its sandbox file says", checked: !v.thinking, run: () => { v.thinking = ""; store.set("groundstop-thinking", null); syncStart(v); } }]
     .concat(THINK_LEVELS.map((level) => ({ label: THINK[level].label, hint: THINK[level].desc, checked: v.thinking === level, run: () => { v.thinking = level; store.set("groundstop-thinking", level); syncStart(v); } }))), { alignLeft: true }));
+  v.sealBtn.addEventListener("click", () => {
+    const folder = v.attached && Boolean(v.path.value.trim());
+    const choose = async (key) => {
+      if (key === v.net) return;
+      const ask = own(START_NET, key) ? START_NET[key].ask : null;
+      if (ask && !(await confirmBox(ask[0], ask[1], ask[2]))) return;
+      if (v.closed) return;
+      v.net = key;
+      clearAcceptance(v);
+      syncStart(v);
+    };
+    menu(v.sealBtn, [{ heading: "The seal at the start" },
+      { icon: netIcon("sealed", 16), label: "Sealed", hint: folder ? "The model and nothing else, unless the folder's sandbox file asks for more: you are asked first." : NET.sealed.desc, checked: !v.net, run: () => choose("") }]
+      .concat(Object.keys(START_NET).map((key) => ({ icon: netIcon(START_NET[key].policy.mode, 16), label: START_NET[key].label, hint: START_NET[key].desc + (folder ? " Used in place of what the folder's sandbox file asks." : ""), checked: v.net === key, run: () => choose(key) }))),
+      { alignLeft: true });
+  });
   v.apprBtn.addEventListener("click", () => menu(v.apprBtn, [{ heading: "What the agent asks" }].concat(["auto", "ask"].map((mode) => ({ icon: mode === "ask" ? "shield" : "check", label: APPROVE[mode].label, hint: APPROVE[mode].desc, checked: (v.approvals || "auto") === mode, run: () => { v.approvals = mode; store.set("groundstop-approvals", mode); syncStart(v); } }))), { alignLeft: true }));
 
   $("stage").replaceChildren(v.root);
@@ -306,9 +339,15 @@ function syncStart(v) {
   v.task.disabled = v.busy;
   v.attach.disabled = v.busy;
   v.attach.classList.toggle("on", v.attached || v.images.length > 0);
+  v.sealBtn.disabled = v.busy;
   v.detach.disabled = v.busy;
   v.choose.hidden = !has("choose-folder");
-  setText(v.sealText, v.attached && v.path.value.trim() ? "Sealed unless the folder asks" : "Sealed");
+  const sealKey = (own(START_NET, v.net) ? v.net : "") + "|" + (v.attached && v.path.value.trim() ? "folder" : "");
+  if (v.sealBtn.dataset.key !== sealKey) {
+    v.sealBtn.dataset.key = sealKey;
+    v.sealBtn.replaceChildren(netIcon(own(START_NET, v.net) ? START_NET[v.net].policy.mode : "sealed", 17),
+      h("span", { class: "t", text: own(START_NET, v.net) ? START_NET[v.net].short : v.attached && v.path.value.trim() ? "Sealed unless the folder asks" : "Sealed" }));
+  }
   v.thinkBtn.replaceChildren(icon("spark"), h("span", { class: "t", text: v.thinking ? "Thinking: " + THINK[v.thinking].label : "Thinking: default" }));
   v.apprBtn.replaceChildren(icon(v.approvals === "ask" ? "shield" : "check"), h("span", { class: "t", text: v.approvals === "ask" ? "Ask first" : "Auto-approve" }));
   setText(v.hint, v.busy ? "Starting the sandbox…" : noDriver ? "The daemon cannot start sandboxes" : v.images.length && !v.task.value.trim() ? "Say what to do with the images" : !(v.attached && v.path.value.trim()) ? "Enter to start in a new folder" : "Enter to start");
@@ -378,6 +417,7 @@ async function startSandbox(v, request, accept) {
     if (error.status !== 401 && !v.closed) {
       const acceptance = error.detail ? error.detail.acceptance : null;
       if (error.code === "acceptance_required" && acceptance && typeof acceptance === "object") showAcceptance(v, request, acceptance, error.message);
+      else if (request.network && error.status === 400 && /unknown field "network"/.test(str(error.message))) showProblem(v, "This daemon is older than the web app and cannot start a sandbox with a seal you chose. Start it sealed and change the seal in its sidebar, or move the daemon to this version: groundstop stop, then groundstop start.");
       else showProblem(v, error.message);
     } else if (error.status !== 401) toast(error.message, "error");
   }
