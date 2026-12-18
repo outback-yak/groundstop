@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/outback-yak/groundstop/internal/cli"
+	"github.com/outback-yak/groundstop/internal/drivers"
 	"github.com/outback-yak/groundstop/internal/onboard"
 	"github.com/outback-yak/groundstop/internal/statedir"
 )
@@ -22,6 +23,9 @@ func TestSetup(t *testing.T) {
 	// Before anything exists: a report, the commands, exit code 4, and no
 	// daemon, configuration or sandbox made by looking. (The folder of
 	// recipes is: reading the models gives each a port, which is kept.)
+	// Where Groundstop has no virtual machine driver (Linux), setup stops at
+	// the first step instead, with exit code 1 and the way to the demo, and
+	// changes nothing either.
 	untouched := func(when string) {
 		t.Helper()
 		for _, path := range []string{h.layout.Socket(), h.layout.ConfigFile(), h.layout.Sandboxes()} {
@@ -30,14 +34,20 @@ func TestSetup(t *testing.T) {
 			}
 		}
 	}
+	const noVM = "Real sandboxes cannot run on this computer yet"
+	vmHere := drivers.Default() != ""
 	stdout, _, code := h.cli("setup", "--check")
-	if code != cli.ExitWaiting || !strings.Contains(stdout, "todo  The daemon") || !strings.Contains(stdout, "groundstop start") ||
-		!strings.Contains(stdout, "This computer") || !strings.Contains(stdout, "of memory") {
+	if !strings.Contains(stdout, "todo  The daemon") || !strings.Contains(stdout, "groundstop start") ||
+		!strings.Contains(stdout, "This computer") || !strings.Contains(stdout, "of memory") ||
+		(vmHere && (code != cli.ExitWaiting || strings.Contains(stdout, noVM))) ||
+		(!vmHere && (code != cli.ExitFailure || !strings.Contains(stdout, noVM) || !strings.Contains(stdout, "groundstop daemon --driver fake"))) {
 		t.Fatalf("setup --check on a new computer: exit %d\n%s", code, stdout)
 	}
 	untouched("setup --check")
 	// Without a terminal and without --yes, nothing is done.
-	if stdout, _, code := h.cli("setup"); code != cli.ExitWaiting || !strings.Contains(stdout, "Nothing was changed") {
+	stdout, _, code = h.cli("setup")
+	if (vmHere && (code != cli.ExitWaiting || !strings.Contains(stdout, "Nothing was changed"))) ||
+		(!vmHere && (code != cli.ExitFailure || !strings.Contains(stdout, noVM))) {
 		t.Errorf("setup without a terminal: exit %d\n%s", code, stdout)
 	}
 	untouched("setup without a yes")

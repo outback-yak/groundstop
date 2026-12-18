@@ -203,14 +203,23 @@ func TestLeftovers(t *testing.T) {
 	// and one with its files elsewhere.
 	bin := filepath.Join(t.TempDir(), "gondolind")
 	// A link keeps the name in the process's command line; a copy of a
-	// system program would not run on macOS, whose signature it breaks.
-	if err := os.Symlink("/bin/sleep", bin); err != nil {
+	// program would not run on macOS, whose signature it breaks. The link
+	// is to this test binary, which TestMain makes wait: a system program
+	// such as sleep is, on some systems (uutils coreutils, in Ubuntu since
+	// 25.10), one program for many that goes by the name it is run under,
+	// and does not know "gondolind".
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(self, bin); err != nil {
 		t.Fatal(err)
 	}
 	run := func(logDir string) *exec.Cmd {
 		f, _ := os.Create(filepath.Join(logDir, "gondolind.log"))
 		defer f.Close()
-		cmd := exec.Command(bin, "60")
+		cmd := exec.Command(bin)
+		cmd.Env = append(os.Environ(), standInMachine+"=1")
 		cmd.Stdout, cmd.Stderr = f, f
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
