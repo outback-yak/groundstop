@@ -251,14 +251,30 @@ func (s *Supervisor) Run(open func(name string) (driver.Driver, error)) error {
 	if err := m.Start(ctx); err != nil {
 		return s.fail("start the machine: " + err.Error())
 	}
+	// Messages for the guest go through a queue, so a guest that does not
+	// read cannot make the supervisor wait.
+	control := m.Control()
+	writer := guest.NewWriter(control, s.meta.Limits.Normalized().SendQueue)
+	defer writer.Close()
+
+	// The machine is running only once a message can reach it: the daemon
+	// answers a start as soon as the state file says running, and whoever
+	// started the sandbox may send it a message at once. The start message,
+	// and the task, are queued under the same lock, so that nothing a user
+	// sends reaches the guest before them.
 	s.mu.Lock()
+	s.writer = writer
 	s.state.Machine = store.MachineRunning
+	s.send(writer, guest.Start{Type: "start", Adapter: s.spec.Agent.Adapter, Env: s.spec.Agent.Env})
+	if sendTask {
+		s.say(writer, s.spec.Agent.Task)
+		s.state.TaskSent = true
+	}
 	s.mu.Unlock()
 	s.writeState()
 
-	// From here on, bytes from the guest arrive. One goroutine reads them,
+	// From here on, bytes from the guest are read. One goroutine reads them,
 	// with every bound of package guest applied.
-	control := m.Control()
 	reader := guest.NewReader(s.meta.Limits, sink{s})
 	s.mu.Lock()
 	s.reader = reader
@@ -272,20 +288,6 @@ func (s *Supervisor) Run(open func(name string) (driver.Driver, error)) error {
 			s.logf.Printf("reading from the guest ended: %v", err)
 		}
 	}()
-
-	// Messages for the guest go through a queue, so a guest that does not
-	// read cannot make the supervisor wait.
-	writer := guest.NewWriter(control, s.meta.Limits.Normalized().SendQueue)
-	defer writer.Close()
-	s.mu.Lock()
-	s.writer = writer
-	s.mu.Unlock()
-	s.send(writer, guest.Start{Type: "start", Adapter: s.spec.Agent.Adapter, Env: s.spec.Agent.Env})
-	if sendTask {
-		s.say(writer, s.spec.Agent.Task)
-		s.update(func(st *store.State) { st.TaskSent = true })
-		s.writeState()
-	}
 
 	flusher := time.NewTicker(250 * time.Millisecond)
 	defer flusher.Stop()
