@@ -135,6 +135,13 @@ func Stop(layout statedir.Layout) (bool, error) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// Letting go of the lock is the helper's last act, not its end: wait a
+	// moment for the process itself to be gone too, and reaped by whoever
+	// started it, so that a web app that was stopped is no longer listed
+	// among this user's processes.
+	for deadline := time.Now().Add(2 * time.Second); syscall.Kill(info.PID, 0) == nil && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	_ = os.Remove(layout.WebFile())
 	return true, nil
 }
