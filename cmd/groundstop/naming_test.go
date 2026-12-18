@@ -243,13 +243,21 @@ func TestSandboxModelNames(t *testing.T) {
 		user["content"] != "Project folder: "+filepath.Base(dir)+"\n\nTask:\nFix the flaky login test" {
 		t.Errorf("the call: %v", call)
 	}
+	// name.json is written first and is what counts; the events follow it,
+	// through the supervisor, so they may not be in the log yet.
 	var sawCall bool
-	for _, ev := range h.log(tasked.ID) {
-		if ev.Type == event.TypeModelCall {
-			sawCall = ev.Data["by"] == "host" && ev.Data["purpose"] == "naming" && ev.Data["provider"] == "local" && strings.Contains(ev.Data["sent"].(string), "flaky login")
+	var got [][2]string
+	h.eventually("the naming events in the log", func() bool {
+		sawCall = false
+		for _, ev := range h.log(tasked.ID) {
+			if ev.Type == event.TypeModelCall {
+				sawCall = ev.Data["by"] == "host" && ev.Data["purpose"] == "naming" && ev.Data["provider"] == "local" && strings.Contains(ev.Data["sent"].(string), "flaky login")
+			}
 		}
-	}
-	if got := namedEvents(h, tasked.ID); !sawCall || len(got) != 1 || got[0] != [2]string{"Flaky login test fix", store.NameFromGenerated} {
+		got = namedEvents(h, tasked.ID)
+		return sawCall && len(got) >= 1
+	})
+	if len(got) != 1 || got[0] != [2]string{"Flaky login test fix", store.NameFromGenerated} {
 		t.Errorf("model.call recorded %v; sandbox.named events %v", sawCall, got)
 	}
 
