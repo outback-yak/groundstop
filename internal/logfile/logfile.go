@@ -44,12 +44,18 @@ func Turn(path string, max int64) error {
 // is called. Nothing is done while the process's standard error is not
 // that file: a daemon started in a terminal writes to the terminal.
 //
+// stop returns once no turn is under way and none will start, so that
+// what the process writes after it goes to the file of that name, and a
+// process that exits after it does not leave a log renamed with no new
+// file in its place.
+//
 // A process this one started with the same output keeps the file it was
 // given, which is the earlier one after a turn.
 func Keep(path string, max int64, interval time.Duration) (stop func()) {
-	done := make(chan struct{})
+	done, finished := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	go func() {
+		defer close(finished)
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		for {
@@ -61,7 +67,10 @@ func Keep(path string, max int64, interval time.Duration) (stop func()) {
 			}
 		}
 	}()
-	return func() { once.Do(func() { close(done) }) }
+	return func() {
+		once.Do(func() { close(done) })
+		<-finished
+	}
 }
 
 // turnOwn turns the log at path when it is this process's standard error

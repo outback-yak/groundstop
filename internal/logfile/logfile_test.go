@@ -54,7 +54,6 @@ func TestTurn(t *testing.T) {
 func TestKeep(t *testing.T) {
 	if path := os.Getenv("GROUNDSTOP_LOGFILE_TEST"); path != "" {
 		stop := Keep(path, 4000, 20*time.Millisecond)
-		defer stop()
 		for i := 0; i < 300; i++ {
 			fmt.Fprintf(os.Stderr, "line %03d %s\n", i, strings.Repeat("x", 90))
 			if i%3 == 0 {
@@ -62,6 +61,9 @@ func TestKeep(t *testing.T) {
 			}
 			time.Sleep(2 * time.Millisecond)
 		}
+		// Once stop returns, no turn can move what is written next into
+		// the earlier file.
+		stop()
 		fmt.Fprintln(os.Stderr, "the last line")
 		return
 	}
