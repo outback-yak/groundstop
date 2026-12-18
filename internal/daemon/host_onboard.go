@@ -12,6 +12,7 @@ import (
 	"github.com/outback-yak/groundstop/internal/api"
 	"github.com/outback-yak/groundstop/internal/driver"
 	"github.com/outback-yak/groundstop/internal/drivers"
+	"github.com/outback-yak/groundstop/internal/hostconfig"
 	"github.com/outback-yak/groundstop/internal/hostinfo"
 	"github.com/outback-yak/groundstop/internal/modelrunner"
 	"github.com/outback-yak/groundstop/internal/onboard"
@@ -124,6 +125,9 @@ func (d *Daemon) onboarding(ctx context.Context) onboard.Report {
 				engine.OK, engine.Detail, engine.Fix = false, "not installed yet: "+p.path+" "+why, engineFix()
 				break
 			}
+		}
+		if engine.OK && setup.Stale(hostconfig.DefaultRuntime(), g) {
+			engine.OK, engine.Detail, engine.Fix = false, "another engine than this release ships", "groundstop start, which installs the release's engine"
 		}
 		agent := onboard.Check{Name: "agent", OK: true, Detail: "pi, in " + g.AgentDir}
 		if why := checkPath(filepath.Join(g.AgentDir, "bin", "pi"), 'f'); why != "" {

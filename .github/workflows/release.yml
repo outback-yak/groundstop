@@ -1,0 +1,119 @@
+# Releases: a tag v<major>.<minor>.<patch>[-pre] builds Groundstop for macOS on
+# Apple silicon with its virtual machine engine (scripts/dist.sh), tries the
+# installer on it, and publishes a GitHub release with:
+#
+#   groundstop-<tag>-darwin-arm64.tar.gz   the binary and the engine
+#   install.sh                             curl ... | sh
+#   SHA256SUMS                             both of the above
+#
+# A tag with a pre-release part (v0.2.0-rc1) makes a pre-release, which
+# releases/latest, and so the installer by default, does not pick.
+#
+# Run by hand (Actions, release, Run workflow), it builds and tries the
+# release without publishing it: the files are kept as the run's artifact.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, without publishing (such as v0.2.0-rc1)"
+        required: true
+        default: "v0.0.0-dev"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Apple silicon: the engine is built for it, and its runner is checked here.
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: "0"
+      VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Rust, to build Gondolin's engine
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('scripts/runtime.sh') }}
+
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "not a version: $VERSION"; exit 1; }
+
+      - name: Test
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 -timeout 10m ./...
+
+      - name: Build the release
+        run: scripts/dist.sh "$VERSION"
+
+      # The machine has Go, git and cargo; the installer and the binary must
+      # not need them. Stand-ins that fail are put before them on the PATH.
+      # GitHub's Macs cannot run a virtual machine inside theirs, so no
+      # sandbox is started here: scripts/dist.sh's output was tried on a Mac.
+      - name: Try the installer
+        run: |
+          trap_dir="$RUNNER_TEMP/trap"; mkdir -p "$trap_dir"
+          for t in go git cargo rustc; do
+            printf '#!/bin/sh\necho "%s was called: $*" >&2\nexit 99\n' "$t" > "$trap_dir/$t"; chmod +x "$trap_dir/$t"
+          done
+          export PATH="$trap_dir:/usr/bin:/bin:/usr/sbin:/sbin"
+          export GROUNDSTOP_STATE_DIR="$RUNNER_TEMP/st" GROUNDSTOP_DATA_DIR="$RUNNER_TEMP/data"
+          GROUNDSTOP_FROM="$PWD/dist" GROUNDSTOP_PREFIX="$RUNNER_TEMP/prefix" sh dist/install.sh
+          gs="$RUNNER_TEMP/prefix/bin/groundstop"
+          "$gs" version | grep -F "$VERSION"
+          engine="$RUNNER_TEMP/prefix/libexec/groundstop/engine"
+          for bin in "$gs" "$engine/gondolind" "$engine/gondolin" "$engine/krun-runner/bin/gondolin-krun-runner"; do
+            codesign --verify "$bin"
+          done
+          "$engine/gondolin" version
+          # It exits 4 while steps are left to do, as they are here.
+          "$gs" setup --check > "$RUNNER_TEMP/setup.txt" || [ $? -eq 4 ]
+          cat "$RUNNER_TEMP/setup.txt"
+          grep -F "the engine this release ships" "$RUNNER_TEMP/setup.txt"
+          # A tarball that does not match its checksum is refused.
+          mkdir "$RUNNER_TEMP/bad" && cp dist/* "$RUNNER_TEMP/bad/"
+          printf x >> "$RUNNER_TEMP/bad/groundstop-$VERSION-darwin-arm64.tar.gz"
+          if GROUNDSTOP_FROM="$RUNNER_TEMP/bad" GROUNDSTOP_PREFIX="$RUNNER_TEMP/bad-prefix" sh dist/install.sh; then
+            echo "a tampered tarball was installed"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: groundstop-${{ env.VERSION }}-darwin-arm64
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease";; esac
+          gh release create "$VERSION" dist/* --verify-tag --title "Groundstop $VERSION" --generate-notes $pre

@@ -89,11 +89,9 @@ isolates nothing.
 
 On a Mac with Apple silicon you need:
 
-- **For now, three developer tools, once: Go 1.21 or newer, git and Rust's `cargo`.** There are
-  no prebuilt binaries yet, so `make install` builds Groundstop with Go, and the first
-  `groundstop start` builds the virtual machine engine from source with git and cargo, which
-  takes about two minutes. `xcode-select --install` gives you git, and `brew install go rust`
-  the other two. A prebuilt download that needs none of them is the next step for this project.
+- **Nothing else to install first.** A release is one download: the `groundstop` binary and the
+  virtual machine engine, already built. No Go, git, Rust or Homebrew. (Building from a checkout
+  instead needs Go, git and Rust's `cargo`: "Install in detail" below.)
 - **A model that fits your memory.** "Which Mac?" below says which to start with. Groundstop
   downloads it, checks every file against its checksum, and serves it for you.
 - **Memory for the model and the sandboxes together.** "Memory" below has the figures.
@@ -141,16 +139,19 @@ sold with 32 GB has 34.4 of them.
 
 ## Quick start
 
-From a clone of this repository, on a Mac with Apple silicon.
+On a Mac with Apple silicon.
 
-**1. Build and install the command.**
+**1. Install the command.**
 
 ```bash
-make install
+curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
 ```
 
-That copies the binary to `~/.local/bin/groundstop` and says so when that folder is not on your
-`PATH`. Add it, or call the binary by its full path.
+The installer downloads the latest release, checks it against the checksums the release
+publishes, and puts `groundstop` in `~/.local/bin` and its engine in `~/.local/libexec/groundstop`,
+for your user only: no `sudo`, and nothing else changed. If `~/.local/bin` is not on your `PATH`,
+it prints the line that adds it. Run it again to update. "Install in detail" below says what it
+does, how to pick a version, and how to build from source instead.
 
 **2. Set it up.** One command checks this computer and does what is missing, step by step:
 it starts the daemon as a login service, installs what sandboxes run on (the engine, the agent
@@ -273,7 +274,7 @@ With this driver a sandbox is a libkrun virtual machine run by
 its agent is pi, running inside the machine. Groundstop drives `gondolind` directly from Go; no
 other runtime runs on the host.
 
-After `make install`, one command sets it up and starts the daemon. On macOS on Apple
+After installing, one command sets it up and starts the daemon. On macOS on Apple
 silicon the daemon uses the `gondolin` driver without being told (`--driver` names another):
 
 ```bash
@@ -283,13 +284,15 @@ groundstop start
 The first time, `start` installs what a machine needs into the **data directory**,
 `~/.local/share/groundstop` (or `$GROUNDSTOP_DATA_DIR`, or `$XDG_DATA_HOME/groundstop`), which
 holds nothing of any sandbox. It runs only the steps whose parts are missing, so running it again
-after an interruption goes on from there. This takes a few minutes, most of it building
-Gondolin's engine, and needs git and Rust's `cargo` (`brew install rust`):
+after an interruption goes on from there. This takes a minute or two:
 
-- **Engine**: `scripts/runtime.sh`, which is part of the binary. It builds Gondolin's engine from
-  source at a pinned commit (`gondolind` is not in a Gondolin release yet), installs the libkrun
-  runner from a pinned, checksummed package, and fetches the guest's kernel and stock root file
+- **Engine**: `scripts/runtime.sh`, which is part of the binary. A release ships Gondolin's
+  engine already built (`gondolind` is not in a Gondolin release yet), and the step copies it;
+  a binary built from a checkout has none, and the step builds the engine from source at a
+  pinned commit, which needs git and Rust's `cargo`. Either way it installs the libkrun runner,
+  checked against a pinned checksum, and fetches the guest's kernel and stock root file
   system. It knows macOS on Apple silicon only. In a checkout, `make runtime` runs it alone.
+  When a new release ships another engine, the next `groundstop start` installs it.
 - **Agent**: installs pi into `agent/`, inside a machine that can reach only the npm registry.
   Every guest sees it read-only at `/opt`. `groundstop image agent` runs it alone.
 - **Base disk**: builds `images/base.img` inside a machine: Alpine with git, ripgrep, Chromium on
@@ -466,7 +469,61 @@ Two stand-ins remain, for tests and the demo below:
 
 ## Install in detail
 
-From a checkout, for your own use:
+### From a release
+
+```bash
+curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
+```
+
+A release is three files on the
+[releases page](https://github.com/outback-yak/groundstop/releases), made by
+[.github/workflows/release.yml](.github/workflows/release.yml) from a tag:
+
+| File | What |
+|---|---|
+| `groundstop-<version>-darwin-arm64.tar.gz` | `bin/groundstop`; `libexec/groundstop/engine/`, Gondolin's engine built at the commit `scripts/runtime.sh` pins, and the libkrun runner; the licences of both |
+| `install.sh` | The installer, `scripts/install.sh` |
+| `SHA256SUMS` | The checksums of the two files above |
+
+The installer refuses anything but macOS on Apple silicon, checks the tarball against
+`SHA256SUMS` before it unpacks anything, and then replaces each part whole, so an interrupted
+install leaves the previous one working. A running daemon keeps running on the files it started
+from: `groundstop stop`, then `groundstop start`, moves it onto the new version (sandboxes keep
+running). Its settings:
+
+| Variable | What |
+|---|---|
+| `GROUNDSTOP_VERSION` | A release's tag, such as `v0.2.0`. Without it, the latest release that is not a pre-release. |
+| `GROUNDSTOP_PREFIX` | Where `bin/` and `libexec/` go. Default `~/.local`. |
+| `GH_TOKEN` | A GitHub token, while the repository is private: `curl -fsSL -H "Authorization: Bearer $(gh auth token)" https://raw.githubusercontent.com/outback-yak/groundstop/main/scripts/install.sh \| GH_TOKEN=$(gh auth token) sh` |
+| `GROUNDSTOP_FROM` | A folder with a release's files, to install without GitHub. |
+
+To remove it: `groundstop stop`, then delete `~/.local/bin/groundstop`,
+`~/.local/libexec/groundstop` and `~/.local/share/doc/groundstop`. What Groundstop keeps of
+sandboxes and models is in the state and data directories ("Where things are").
+
+The release's binaries are signed ad hoc, as the Go and Rust linkers sign them, not with an
+Apple Developer ID, and are not notarized. macOS runs them as they are because `curl` does not
+mark what it downloads as quarantined; a tarball downloaded with a web browser is, and macOS
+then refuses to open its programs until you remove the mark
+(`xattr -dr com.apple.quarantine <folder>`).
+
+### Making a release
+
+Push a tag. A tag with a pre-release part (`v0.2.0-rc1`) makes a pre-release.
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+`scripts/dist.sh v0.2.0` builds the same files into `dist/` on a Mac with Apple silicon, Go, git
+and cargo, and `GROUNDSTOP_FROM=dist sh dist/install.sh` installs them. GitHub's Macs cannot run
+a virtual machine inside theirs, so the workflow tries the installer and the binary there, but
+starts no sandbox: try a release candidate on a Mac before tagging the release.
+
+### From a checkout
+
+For your own use, with Go 1.21 or newer:
 
 ```bash
 make install
@@ -478,8 +535,10 @@ rights. `PREFIX=/usr/local make install` puts it elsewhere, and `make uninstall`
 checkout had uncommitted changes. The installed binary is a copy, so a rebuild never changes it
 under a running daemon; run `make install` again to move onto new code.
 
-There are no prebuilt binaries or Homebrew tap yet. To run real sandboxes, start the daemon
-next, which sets up the data directory as "Real sandboxes" above describes.
+Such a binary ships no engine, so the first `groundstop start` builds it from source, which needs
+git and Rust's `cargo` (`xcode-select --install`, `brew install rust`) and takes about two
+minutes. To run real sandboxes, start the daemon next, which sets up the data directory as "Real
+sandboxes" above describes.
 
 ## Build and test
 
@@ -702,6 +761,7 @@ Then stop the daemon with Ctrl-C and remove `/tmp/groundstop-demo`, `/tmp/ground
 | `docs/research/` | Measurements, findings and decisions recorded while Groundstop was designed and built. |
 | `site/` | The public documentation site: an Astro Starlight project whose pages are written from this README and `docs/` when it is built. [site/README.md](site/README.md) says how to build and preview it. |
 | `scripts/runtime.sh` | Installs the `gondolin` driver's engine and guest kernel into the data directory. It is embedded in the binary (`scripts/scripts.go`), which `groundstop start` runs; `make runtime` runs it alone. |
+| `scripts/dist.sh`, `scripts/install.sh` | Build a release, and install one ("Install in detail"). |
 | `assets` | The mark, wordmark, icons and social card. `python3 assets/build.py` regenerates them; `assets/index.html` shows them. |
 
 The state directory is `$GROUNDSTOP_STATE_DIR`, else `$XDG_STATE_HOME/groundstop`, else
@@ -710,9 +770,11 @@ The state directory is `$GROUNDSTOP_STATE_DIR`, else `$XDG_STATE_HOME/groundstop
 
 ## Where it lives
 
-The Go module is `github.com/outback-yak/groundstop`. Install from a checkout with
-`make install`, as above. The workflow in [.github/workflows/ci.yml](.github/workflows/ci.yml)
-is set to run on every push to `main` and on every pull request.
+The Go module is `github.com/outback-yak/groundstop`. Releases are on the
+[releases page](https://github.com/outback-yak/groundstop/releases). The workflow in
+[.github/workflows/ci.yml](.github/workflows/ci.yml) is set to run on every push to `main` and on
+every pull request, and [.github/workflows/release.yml](.github/workflows/release.yml) on every
+tag.
 
 ## Rules the code keeps
 

@@ -91,6 +91,12 @@ func ShippedEngine() string {
 	return dir
 }
 
+// Stale says whether the engine in the data directory of rt is another one
+// than this release ships, so that "groundstop start" installs it again.
+func Stale(rt hostconfig.Runtime, parts hostconfig.Gondolin) bool {
+	return stale(Options{Runtime: rt, Parts: parts})
+}
+
 // stale says whether the engine in the data directory is another one than
 // the release ships: an older release's, or one built from source. Only an
 // engine in the data directory is replaced; one config.toml places

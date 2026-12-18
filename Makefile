@@ -8,7 +8,7 @@ GO ?= go
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: all build eval install uninstall runtime test test-vm vet fmt cross check
+.PHONY: all build eval install uninstall runtime dist test test-vm vet fmt cross check
 
 all: build
 
@@ -37,6 +37,11 @@ uninstall:
 #   groundstop image build     build the base disk
 runtime:
 	./scripts/runtime.sh
+
+# A release for macOS on Apple silicon, into dist/: make dist VERSION=v0.2.0.
+# The release workflow runs the same script on a tag.
+dist:
+	./scripts/dist.sh "$(VERSION)"
 
 test:
 	$(GO) test -count=1 -timeout 5m ./...
