@@ -133,6 +133,91 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// tensorFile is a header with one key and a list of tensors at the given
+// offsets, cut where the data would begin.
+func tensorFile(names []string, offsets []uint64) []byte {
+	var out builder
+	out.WriteString("GGUF")
+	out.u32(3)
+	out.u64(uint64(len(names)))
+	out.u64(1)
+	out.kvString("general.architecture", "x")
+	for i, name := range names {
+		out.s(name)
+		out.u32(2) // dimensions
+		out.u64(8)
+		out.u64(16)
+		out.u32(0) // type
+		out.u64(offsets[i])
+	}
+	return out.Bytes()
+}
+
+// The list of tensors says where each one's data is, which is enough to
+// tell how much of a file some of them take.
+func TestTensorBytes(t *testing.T) {
+	data := tensorFile([]string{"per_layer_token_embd.weight", "blk.0.attn_q.weight", "per_layer_token_embd.bias"}, []uint64{128, 0, 64})
+	m, err := ReadTensors(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.TensorInfos) != 3 || m.DataStart < int64(len(data)) || m.DataStart%32 != 0 || m.DataStart-int64(len(data)) >= 32 {
+		t.Fatalf("%d tensors, data at %d after a header of %d bytes", len(m.TensorInfos), m.DataStart, len(data))
+	}
+	lazy := func(name string) bool { return strings.HasPrefix(name, "per_layer_token_embd") }
+	// The data is 1,000 bytes: 64 for the attention weights, 64 for the
+	// bias, and the rest for the table that comes last.
+	if got := m.TensorBytes(m.DataStart+1000, lazy); got != 1000-64 {
+		t.Errorf("%d bytes of the table, want %d", got, 1000-64)
+	}
+	if got := m.TensorBytes(m.DataStart+1000, func(string) bool { return true }); got != 1000 {
+		t.Errorf("%d bytes of every tensor, want 1000", got)
+	}
+	// A list that does not fit the file says nothing about it.
+	if got := m.TensorBytes(m.DataStart+100, lazy); got != 0 {
+		t.Errorf("%d bytes in a file shorter than its offsets", got)
+	}
+	if got := m.TensorBytes(10, lazy); got != 0 {
+		t.Errorf("%d bytes in a file shorter than its header", got)
+	}
+	// Read alone leaves the list unread, and so counts nothing.
+	if m, err := Read(bytes.NewReader(data)); err != nil || m.TensorBytes(1<<20, lazy) != 0 {
+		t.Errorf("Read: %v", err)
+	}
+	// general.alignment moves where the data begins.
+	var wide builder
+	wide.WriteString("GGUF")
+	wide.u32(3)
+	wide.u64(0)
+	wide.u64(1)
+	wide.kvU32("general.alignment", 4096)
+	if m, err := ReadTensors(bytes.NewReader(wide.Bytes())); err != nil || m.DataStart != 4096 {
+		t.Errorf("alignment 4096: data at %d, %v", m.DataStart, err)
+	}
+
+	// A cut list, a count beyond any model and a name beyond any name are refused.
+	if _, err := ReadTensors(bytes.NewReader(data[:len(data)-5])); err == nil {
+		t.Error("a cut list of tensors was read")
+	}
+	var many builder
+	many.WriteString("GGUF")
+	many.u32(3)
+	many.u64(1 << 40)
+	many.u64(0)
+	if _, err := ReadTensors(bytes.NewReader(many.Bytes())); err == nil {
+		t.Error("2^40 tensors were accepted")
+	}
+	var long builder
+	long.WriteString("GGUF")
+	long.u32(3)
+	long.u64(1)
+	long.u64(0)
+	long.u64(1 << 30) // the length of a name that is not there
+	if _, err := ReadTensors(bytes.NewReader(long.Bytes())); err == nil {
+		t.Error("a tensor name of 2^30 bytes was accepted")
+	}
+}
+
 // A header's numbers are claims. Ones that are negative or absurd must not
 // make the reader allocate by them, or panic.
 func TestHostileNumbers(t *testing.T) {
@@ -210,6 +295,7 @@ func FuzzRead(f *testing.F) {
 		b.kvStringArray("tokenizer.ggml.tokens", 5000)
 	}))
 	f.Add([]byte("GGUF\x03\x00\x00\x00"))
+	f.Add(tensorFile([]string{"a", "b"}, []uint64{0, 64}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		m, err := Read(bytes.NewReader(data))
 		if err != nil {
@@ -218,5 +304,8 @@ func FuzzRead(f *testing.F) {
 		s := m.Shape()
 		_ = s.KVBytesPerToken("f16")
 		_ = ReadTemplate(s.ChatTemplate)
+		if m, err := ReadTensors(bytes.NewReader(data)); err == nil {
+			_ = m.TensorBytes(int64(len(data)), func(string) bool { return true })
+		}
 	})
 }

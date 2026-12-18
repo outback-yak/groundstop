@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -398,6 +400,17 @@ func TestInstallFrom(t *testing.T) {
 // ---- model add against a fake Hub ----
 
 func ggufHeader(arch string, layers, heads, headsKV, dim uint32, ctx uint32, template string) []byte {
+	return ggufTensors(arch, layers, heads, headsKV, dim, ctx, template)
+}
+
+// tensorAt is a tensor whose data begins this many bytes into a file's data.
+type tensorAt struct {
+	name   string
+	offset uint64
+}
+
+// ggufTensors is a header followed by a list of these tensors.
+func ggufTensors(arch string, layers, heads, headsKV, dim uint32, ctx uint32, template string, tensors ...tensorAt) []byte {
 	var body bytes.Buffer
 	n := 0
 	s := func(v string) { binary.Write(&body, binary.LittleEndian, uint64(len(v))); body.WriteString(v) }
@@ -418,10 +431,17 @@ func ggufHeader(arch string, layers, heads, headsKV, dim uint32, ctx uint32, tem
 	kvU32(arch+".attention.value_length", 128)
 	kvU32(arch+".context_length", ctx)
 	kvStr("tokenizer.chat_template", template)
+	for _, tensor := range tensors {
+		s(tensor.name)
+		binary.Write(&body, binary.LittleEndian, uint32(1))
+		binary.Write(&body, binary.LittleEndian, uint64(1024))
+		binary.Write(&body, binary.LittleEndian, uint32(0))
+		binary.Write(&body, binary.LittleEndian, tensor.offset)
+	}
 	var out bytes.Buffer
 	out.WriteString("GGUF")
 	binary.Write(&out, binary.LittleEndian, uint32(3))
-	binary.Write(&out, binary.LittleEndian, uint64(0))
+	binary.Write(&out, binary.LittleEndian, uint64(len(tensors)))
 	binary.Write(&out, binary.LittleEndian, uint64(n))
 	out.Write(body.Bytes())
 	out.Write(make([]byte, 4096))
@@ -516,6 +536,228 @@ func TestAddFromHub(t *testing.T) {
 }
 
 var timeZero = time.Time{}
+
+// hubFile is a file of a stand-in Hub: what is served of it (its header),
+// and the size the Hub says it has.
+type hubFile struct {
+	data []byte
+	size int64
+}
+
+// hubWith serves repositories of such files, and counts how often each
+// file was read.
+func hubWith(t *testing.T, repos map[string]map[string]hubFile) (*hf.Client, func(file string) int) {
+	t.Helper()
+	reads := map[string]int{}
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for repo, files := range repos {
+			switch {
+			case r.URL.Path == "/api/models/"+repo+"/revision/main":
+				fmt.Fprint(w, `{"sha":"0123456789abcdef0123456789abcdef01234567"}`)
+				return
+			case strings.HasPrefix(r.URL.Path, "/api/models/"+repo+"/tree/"):
+				var parts []string
+				for p, f := range files {
+					parts = append(parts, fmt.Sprintf(`{"type":"file","path":%q,"size":%d,"oid":"x","lfs":{"oid":%q,"size":%d}}`, p, f.size, sha(f.data), f.size))
+				}
+				fmt.Fprint(w, "["+strings.Join(parts, ",")+"]")
+				return
+			case strings.HasPrefix(r.URL.Path, "/"+repo+"/resolve/"):
+				_, p, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"+repo+"/resolve/"), "/")
+				mu.Lock()
+				reads[p]++
+				mu.Unlock()
+				http.ServeContent(w, r, "f", timeZero, bytes.NewReader(files[p].data))
+				return
+			}
+		}
+		if r.URL.Path == "/api/models" {
+			fmt.Fprint(w, `[]`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return &hf.Client{Endpoint: srv.URL}, func(file string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return reads[file]
+	}
+}
+
+// Qwen4's engram table is 11.5 GB of every quant and stays on disk under
+// llama.cpp's lazy mode. Counted as memory, it made every quant too large
+// for a Mac with 24 GB. model add reads which tensors a file holds, leaves
+// the table out of the memory, and gives the flags that keep it on disk.
+func TestAddLeavesTheEngramTableOnDisk(t *testing.T) {
+	const tmpl = "{% if enable_thinking %}<think>{% endif %}{{ tools }}"
+	qwen4 := func(n byte, tensors ...tensorAt) []byte {
+		return append(ggufTensors("qwen4exp", 4, 16, 2, 2048, 1048576, tmpl, tensors...), n)
+	}
+	weights := []tensorAt{{"token_embd.weight", 0}, {"blk.0.attn_q.weight", 4096}}
+	table := qwen4(0, tensorAt{"per_layer_token_embd.weight", 0})
+	bigTable := qwen4(1, tensorAt{"per_layer_token_embd.weight", 0})
+	c, reads := hubWith(t, map[string]map[string]hubFile{
+		// Unsloth's layout: each quant in a folder, the table in a shard of
+		// its own that the smaller quants share and the larger ones widen.
+		"org/Q-GGUF": {
+			"UD-IQ2_XS/Q-UD-IQ2_XS-00001-of-00002.gguf":   {qwen4(2, weights...), 12_954_108_000},
+			"UD-IQ2_XS/Q-UD-IQ2_XS-00002-of-00002.gguf":   {table, 11_520_258_240},
+			"UD-Q4_K_XL/Q-UD-Q4_K_XL-00001-of-00002.gguf": {qwen4(4, weights...), 24_719_106_144},
+			"UD-Q4_K_XL/Q-UD-Q4_K_XL-00002-of-00002.gguf": {table, 11_520_258_240},
+			"UD-Q8_K_XL/Q-UD-Q8_K_XL-00001-of-00002.gguf": {qwen4(8, weights...), 40_530_000_000},
+			"UD-Q8_K_XL/Q-UD-Q8_K_XL-00002-of-00002.gguf": {bigTable, 21_760_000_000},
+			// The weights as trained, with a table wider still: they fit
+			// 96 GB once the table is left out, and are not a quantisation.
+			"BF16/Q-BF16-00001-of-00002.gguf": {qwen4(9, weights...), 71_850_000_000},
+			"BF16/Q-BF16-00002-of-00002.gguf": {qwen4(10, tensorAt{"per_layer_token_embd.weight", 0}), 40_960_000_000},
+			// Another model file that names the same quantisation as a
+			// folder does: a quant of its own, all of it held in memory.
+			"Q-GSQ-UD-IQ2_XS.gguf": {qwen4(3, weights...), 13_390_000_000},
+			"mmproj-F16.gguf":      {[]byte("tower"), 899_283_200},
+		},
+		// Quants in one file each, the table inside.
+		"org/Merged-GGUF": {
+			"M-Q2_K.gguf":   {qwen4(5, tensorAt{"token_embd.weight", 0}, tensorAt{"per_layer_token_embd.weight", 12_954_000_000}), 24_474_000_000},
+			"M-Q4_K_M.gguf": {qwen4(6, tensorAt{"token_embd.weight", 0}, tensorAt{"per_layer_token_embd.weight", 24_719_000_000}), 36_239_000_000},
+		},
+	})
+	s := tempStore(t)
+	add := func(repo string, memory int64, opt AddOptions) *AddResult {
+		t.Helper()
+		opt.Repo, opt.MemoryBytes = repo, memory
+		res, err := s.Add(context.Background(), c, opt)
+		if err != nil {
+			t.Fatalf("add %s with %d GiB: %v", repo, memory>>30, err)
+		}
+		return res
+	}
+	picked := func(res *AddResult) string { return path.Base(res.Recipe.Role("model")[0].Path) }
+	notes := func(res *AddResult) string { return strings.Join(res.Notes, "\n") }
+
+	// A Mac sold with 24 GB: models may use 21.9 GB. The 2-bit quant is
+	// 13 GB of weights and 11.5 GB of table: 24.5 GB of files.
+	res := add("org/Q-GGUF", 24<<30, AddOptions{Lanes: 2, Context: 32768})
+	r := res.Recipe
+	if picked(res) != "Q-UD-IQ2_XS-00001-of-00002.gguf" || len(r.Role("model")) != 2 {
+		t.Fatalf("with 24 GB picked %v", r.Role("model"))
+	}
+	if got := r.Shape.OnDiskBytes; got < 11_520_000_000 || got > 11_520_258_240 {
+		t.Errorf("on disk: %d bytes, want the table's 11.52 GB less its header", got)
+	}
+	if strings.Join(r.Serve.Extra, " ") != "--lazy-mode on -ot per_layer_token_embd=CPU" {
+		t.Errorf("flags that keep the table on disk: %v", r.Serve.Extra)
+	}
+	// 13.0 GB of weights, 0.9 GB of vision tower, 65,536 tokens at the
+	// measured 56 kB, and 1 GiB.
+	want := int64(12_954_108_000 + 899_283_200 + 56000*65536 + 1<<30)
+	if got := r.MemoryBytes(); got < want || got > want+1<<20 {
+		t.Errorf("memory %d, want about %d", got, want)
+	}
+	if r.MemoryBytes() > (24<<30)*85/100 {
+		t.Errorf("memory %d is more than models may use", r.MemoryBytes())
+	}
+	if r.Bytes() < 24_000_000_000 {
+		t.Errorf("the download is %d bytes: the table is still downloaded", r.Bytes())
+	}
+	if r.Shape.KVBytesPerTokenF16 != 56000 {
+		t.Errorf("context at %d bytes a token, want the measured 56000", r.Shape.KVBytesPerTokenF16)
+	}
+	for _, w := range []string{"engram table", "stays on disk", "56 kB a token"} {
+		if !strings.Contains(notes(res), w) {
+			t.Errorf("no note says %q:\n%s", w, notes(res))
+		}
+	}
+	if !strings.Contains(r.Note, "stays on disk") {
+		t.Errorf("the recipe's note: %q", r.Note)
+	}
+	// The table two quants share was read once, and the first shards of the
+	// quants that were not picked not at all.
+	if n := reads("UD-IQ2_XS/Q-UD-IQ2_XS-00002-of-00002.gguf") + reads("UD-Q4_K_XL/Q-UD-Q4_K_XL-00002-of-00002.gguf"); n != 1 {
+		t.Errorf("the shared table was read %d times", n)
+	}
+	if n := reads("UD-Q4_K_XL/Q-UD-Q4_K_XL-00001-of-00002.gguf") + reads("UD-Q8_K_XL/Q-UD-Q8_K_XL-00001-of-00002.gguf"); n != 0 {
+		t.Errorf("first shards of quants that were not picked were read %d times", n)
+	}
+	// The model file beside the folders is a quant of its own, under its
+	// own name: it is not served with the folder's files, nor sized as
+	// their sum.
+	var names []string
+	for _, q := range res.Quants {
+		names = append(names, q.Name)
+	}
+	if strings.Join(names, " ") != "Q-GSQ-UD-IQ2_XS UD-IQ2_XS UD-Q4_K_XL UD-Q8_K_XL BF16" {
+		t.Errorf("quants: %v", names)
+	}
+	// It is written and read back with what stays on disk.
+	if _, err := s.Write(r, false); err != nil {
+		t.Fatal(err)
+	}
+	back, err := s.Find(r.ID)
+	if err != nil || back.Shape.OnDiskBytes != r.Shape.OnDiskBytes || back.MemoryBytes() != r.MemoryBytes() {
+		t.Fatalf("read back: %+v, %v", back, err)
+	}
+	rt, _ := s.Runtimes().Find("llama.cpp")
+	argv, err := rt.Build(BuildInput{Root: "/rt", Recipe: back, Port: 8300, Weights: func(f FileRef) string { return "/w/" + f.Path }})
+	if err != nil || !strings.Contains(strings.Join(argv, " "), "--lazy-mode on -ot per_layer_token_embd=CPU") {
+		t.Errorf("the server's command: %v, %v", argv, err)
+	}
+
+	// With the default layout, 4 lanes sharing 131,072 tokens, the model
+	// fills what models may use: it is added, and the notes say that no
+	// sandbox fits beside it and what leaves more.
+	res = add("org/Q-GGUF", 24<<30, AddOptions{NoImages: true})
+	if picked(res) != "Q-UD-IQ2_XS-00001-of-00002.gguf" || !strings.Contains(notes(res), "leaves no room for a sandbox") {
+		t.Errorf("the default layout on 24 GB: %s, notes %v", picked(res), res.Notes)
+	}
+	// With room, nothing is said of it.
+	res = add("org/Q-GGUF", 24<<30, AddOptions{Lanes: 1, Context: 32768, NoImages: true})
+	if strings.Contains(notes(res), "room for a sandbox") {
+		t.Errorf("notes with room for a sandbox: %v", res.Notes)
+	}
+
+	// 48 GB takes the 4-bit quant, and 96 GB the 8-bit one, whose wider
+	// table stays on disk too: each quant is sized by its own files.
+	res = add("org/Q-GGUF", 48<<30, AddOptions{Lanes: 2, Context: 32768})
+	if picked(res) != "Q-UD-Q4_K_XL-00001-of-00002.gguf" || res.Recipe.Shape.OnDiskBytes < 11_520_000_000 {
+		t.Errorf("with 48 GB picked %s, %d bytes on disk", picked(res), res.Recipe.Shape.OnDiskBytes)
+	}
+	res = add("org/Q-GGUF", 96<<30, AddOptions{Lanes: 2, Context: 32768})
+	if picked(res) != "Q-UD-Q8_K_XL-00001-of-00002.gguf" || res.Recipe.Shape.OnDiskBytes < 21_759_000_000 {
+		t.Errorf("with 96 GB picked %s, %d bytes on disk", picked(res), res.Recipe.Shape.OnDiskBytes)
+	}
+	// The weights as trained are there for the asking.
+	res = add("org/Q-GGUF", 96<<30, AddOptions{Quant: "bf16", Lanes: 2, Context: 32768})
+	if picked(res) != "Q-BF16-00001-of-00002.gguf" || res.Recipe.Shape.OnDiskBytes < 40_959_000_000 {
+		t.Errorf("--quant bf16: %s, %d bytes on disk", picked(res), res.Recipe.Shape.OnDiskBytes)
+	}
+	// The file beside the folders, asked for by its name, has no table:
+	// nothing stays on disk, and no flags are added.
+	res = add("org/Q-GGUF", 64<<30, AddOptions{Quant: "Q-GSQ-UD-IQ2_XS", Lanes: 2, Context: 32768})
+	if len(res.Recipe.Role("model")) != 1 || res.Recipe.Shape.OnDiskBytes != 0 || len(res.Recipe.Serve.Extra) != 0 {
+		t.Errorf("a quant without the table: %v, %d bytes on disk, flags %v", res.Recipe.Role("model"), res.Recipe.Shape.OnDiskBytes, res.Recipe.Serve.Extra)
+	}
+
+	// Quants in one file each hold the table inside. Taken as held in
+	// memory whole, none fits 24 GB; read, the 2-bit one does.
+	res = add("org/Merged-GGUF", 24<<30, AddOptions{Lanes: 2, Context: 32768})
+	if picked(res) != "M-Q2_K.gguf" || res.Recipe.Shape.OnDiskBytes < 11_500_000_000 || res.Recipe.Shape.OnDiskBytes > 11_520_000_000 {
+		t.Errorf("merged files on 24 GB: %s, %d bytes on disk", picked(res), res.Recipe.Shape.OnDiskBytes)
+	}
+
+	// Only llama.cpp was measured: on another runtime the table counts.
+	splash, _ := s.Runtimes().Find("splash-m1")
+	if _, ok := factFor(splash, "qwen4exp"); ok {
+		t.Error("the table is taken to stay on disk on Splash, which holds it in memory")
+	}
+	// What stays on disk cannot be more than the files.
+	bad := *back
+	bad.Shape.OnDiskBytes = back.Bytes() + 1
+	if err := bad.Validate(rt); err == nil || !strings.Contains(err.Error(), "on_disk_bytes") {
+		t.Errorf("on_disk_bytes beyond the files: %v", err)
+	}
+}
 
 // One runtime file that cannot be read is that runtime's problem, and that
 // of the recipes that name it. Every other model is there as before.

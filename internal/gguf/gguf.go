@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -23,6 +24,18 @@ type Metadata struct {
 	Version uint32
 	Tensors uint64
 	KV      map[string]any
+	// TensorInfos and DataStart are filled by ReadTensors only: where each
+	// tensor's data begins, counted from DataStart, the offset in the file
+	// at which the data of all tensors begins.
+	TensorInfos []Tensor
+	DataStart   int64
+}
+
+// Tensor is one tensor of a file: its name, and where its data begins,
+// counted from the start of the file's tensor data.
+type Tensor struct {
+	Name   string
+	Offset uint64
 }
 
 // Limits on what a header may hold, so a hostile or broken file cannot make
@@ -40,6 +53,11 @@ const (
 	maxLoops  = 1 << 10
 	maxWidth  = 1 << 20 // heads, and the length of a key or a value
 	maxCtx    = 1 << 40
+	// What a tensor list may hold: a model of a hundred layers of a hundred
+	// experts each stays far below.
+	maxTensors    = 1 << 18
+	maxTensorName = 1 << 12
+	maxDims       = 8
 )
 
 // ArrayLen stands for an array too long to keep: only its length is known.
@@ -53,23 +71,95 @@ var ErrNotGGUF = errors.New("not a GGUF file")
 
 // Read parses the header from r, which is read from the start.
 func Read(r io.Reader) (*Metadata, error) {
+	m, _, err := read(r)
+	return m, err
+}
+
+// ReadTensors parses the header and the list of tensors that follows it,
+// which says where in the file each tensor's data is: enough to tell how
+// many bytes of a file a set of tensors takes (TensorBytes) without reading
+// the file.
+func ReadTensors(r io.Reader) (*Metadata, error) {
+	m, br, err := read(r)
+	if err != nil {
+		return nil, err
+	}
+	if m.Tensors > maxTensors {
+		return nil, fmt.Errorf("the header claims %d tensors", m.Tensors)
+	}
+	m.TensorInfos = make([]Tensor, 0, min(m.Tensors, 4096))
+	for i := uint64(0); i < m.Tensors && br.err == nil; i++ {
+		name := br.strMax(maxTensorName)
+		dims := br.u32()
+		if br.err == nil && dims > maxDims {
+			br.err = fmt.Errorf("a tensor of %d dimensions", dims)
+		}
+		br.skip(uint64(dims) * 8)
+		br.u32() // the type; sizes are read off the offsets instead
+		offset := br.u64()
+		if br.err == nil {
+			m.TensorInfos = append(m.TensorInfos, Tensor{Name: name, Offset: offset})
+		}
+	}
+	if br.err != nil {
+		return nil, fmt.Errorf("reading the list of tensors: %w", br.err)
+	}
+	// The data begins at the next multiple of the file's alignment.
+	align := int64(32)
+	if a, ok := m.Int("general.alignment"); ok && a > 0 && a <= 1<<20 {
+		align = a
+	}
+	m.DataStart = (br.n + align - 1) / align * align
+	return m, nil
+}
+
+// TensorBytes is how many bytes of a file of fileSize bytes hold the
+// tensors whose names match. A tensor's data runs to where the next one's
+// begins, so the bytes include the padding between two tensors. It is 0
+// for a list that was not read (ReadTensors) or that makes no sense for a
+// file of that size.
+func (m *Metadata) TensorBytes(fileSize int64, match func(name string) bool) int64 {
+	data := fileSize - m.DataStart
+	if len(m.TensorInfos) == 0 || data <= 0 {
+		return 0
+	}
+	sorted := append([]Tensor(nil), m.TensorInfos...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Offset < sorted[j].Offset })
+	var total int64
+	for i, t := range sorted {
+		end := uint64(data)
+		if i+1 < len(sorted) {
+			end = sorted[i+1].Offset
+		}
+		if t.Offset > uint64(data) || end > uint64(data) || end < t.Offset {
+			return 0 // offsets beyond the file: the list is not this file's
+		}
+		if match(t.Name) {
+			total += int64(end - t.Offset)
+		}
+	}
+	return total
+}
+
+func read(r io.Reader) (*Metadata, *reader, error) {
 	br := &reader{r: bufio.NewReaderSize(io.LimitReader(r, MaxHeader), 1<<16)}
 	var magic [4]byte
 	if _, err := io.ReadFull(br.r, magic[:]); err != nil {
-		return nil, fmt.Errorf("reading the header: %w", err)
+		return nil, nil, fmt.Errorf("reading the header: %w", err)
 	}
+	br.n += 4
 	if string(magic[:]) != "GGUF" {
-		return nil, ErrNotGGUF
+		return nil, nil, ErrNotGGUF
 	}
 	m := &Metadata{KV: map[string]any{}}
 	m.Version = br.u32()
 	if br.err == nil && (m.Version < 2 || m.Version > 3) {
-		return nil, fmt.Errorf("GGUF version %d is not one this reader knows", m.Version)
+		return nil, nil, fmt.Errorf("GGUF version %d is not one this reader knows", m.Version)
 	}
 	m.Tensors = br.u64()
 	n := br.u64()
 	if br.err == nil && n > maxKeys {
-		return nil, fmt.Errorf("the header claims %d keys", n)
+		return nil, nil, fmt.Errorf("the header claims %d keys", n)
 	}
 	for i := uint64(0); i < n && br.err == nil; i++ {
 		key := br.str()
@@ -80,15 +170,16 @@ func Read(r io.Reader) (*Metadata, error) {
 		}
 	}
 	if br.err != nil {
-		return nil, fmt.Errorf("reading the header: %w", br.err)
+		return nil, nil, fmt.Errorf("reading the header: %w", br.err)
 	}
-	return m, nil
+	return m, br, nil
 }
 
 type reader struct {
 	r   *bufio.Reader
 	err error
 	buf [8]byte
+	n   int64 // bytes of the file read so far
 }
 
 func (r *reader) fill(n int) []byte {
@@ -98,6 +189,7 @@ func (r *reader) fill(n int) []byte {
 	if _, err := io.ReadFull(r.r, r.buf[:n]); err != nil {
 		r.err = err
 	}
+	r.n += int64(n)
 	return r.buf[:n]
 }
 
@@ -106,12 +198,14 @@ func (r *reader) u16() uint16 { return binary.LittleEndian.Uint16(r.fill(2)) }
 func (r *reader) u32() uint32 { return binary.LittleEndian.Uint32(r.fill(4)) }
 func (r *reader) u64() uint64 { return binary.LittleEndian.Uint64(r.fill(8)) }
 
-func (r *reader) str() string {
+func (r *reader) str() string { return r.strMax(maxString) }
+
+func (r *reader) strMax(limit uint64) string {
 	n := r.u64()
 	if r.err != nil {
 		return ""
 	}
-	if n > maxString {
+	if n > limit {
 		r.err = fmt.Errorf("a string of %d bytes", n)
 		return ""
 	}
@@ -120,6 +214,7 @@ func (r *reader) str() string {
 		r.err = err
 		return ""
 	}
+	r.n += int64(n)
 	return string(b)
 }
 
@@ -130,6 +225,7 @@ func (r *reader) skip(n uint64) {
 	if _, err := r.r.Discard(int(n)); err != nil {
 		r.err = err
 	}
+	r.n += int64(n)
 }
 
 // Value types of GGUF.

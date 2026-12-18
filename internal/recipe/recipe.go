@@ -70,9 +70,16 @@ type Serve struct {
 // Shape is what memory estimates need from the model's header.
 type Shape struct {
 	Arch string `toml:"arch" json:"arch,omitempty"`
-	// KVBytesPerTokenF16 is one token of context at f16 (package gguf).
+	// KVBytesPerTokenF16 is one token of context at f16: the keys and
+	// values the header describes (package gguf), or what a runtime was
+	// measured to hold when that is more.
 	KVBytesPerTokenF16 int64 `toml:"kv_bytes_per_token_f16" json:"kv_bytes_per_token_f16,omitempty"`
 	Loops              int64 `toml:"loops" json:"loops,omitempty"`
+	// OnDiskBytes is how much of the model files the runtime reads from
+	// disk as it needs it and never holds in memory, served as the recipe
+	// says: Qwen4's engram table under llama.cpp's lazy mode. It is part of
+	// the download and left out of the memory estimate.
+	OnDiskBytes int64 `toml:"on_disk_bytes" json:"on_disk_bytes,omitempty"`
 }
 
 // Recipe is one model variant.
@@ -274,6 +281,9 @@ func (r *Recipe) Validate(rt *Runtime) error {
 	if s.DraftMax < 1 || s.DraftMax > 16 {
 		return fmt.Errorf("serve.draft_max %d: between 1 and 16", s.DraftMax)
 	}
+	if r.Shape.OnDiskBytes < 0 || r.Shape.OnDiskBytes > r.Bytes() {
+		return fmt.Errorf("shape.on_disk_bytes %d: between 0 and the size of the files, %d", r.Shape.OnDiskBytes, r.Bytes())
+	}
 	if r.Port != 0 && (r.Port < 1024 || r.Port > 65535) {
 		return fmt.Errorf("port %d: between 1024 and 65535", r.Port)
 	}
@@ -322,8 +332,9 @@ func (r *Recipe) AgentEntry() (modelcatalog.Entry, error) {
 }
 
 // MemoryBytes is what serving the recipe takes: the recipe's own figure
-// when it has one, else an estimate from the files, the KV pool and a
-// margin for compute buffers. A measurement only ever raises it.
+// when it has one, else an estimate from the files (less what of them
+// stays on disk), the KV pool and a margin for compute buffers. A
+// measurement only ever raises it.
 func (r *Recipe) MemoryBytes() int64 {
 	// macOS's footprint leaves out model files that are mapped and handed
 	// to the GPU as they are, which is how llama.cpp holds its weights
@@ -341,6 +352,8 @@ func (r *Recipe) MemoryBytes() int64 {
 	for _, f := range r.Files {
 		n += f.Size
 	}
+	// What the runtime leaves on disk is in the files and not in memory.
+	n -= min(max(r.Shape.OnDiskBytes, 0), n)
 	if r.Shape.KVBytesPerTokenF16 > 0 {
 		perToken := float64(r.Shape.KVBytesPerTokenF16) * kvRatio(r.Serve.KV)
 		n += int64(perToken * float64(r.Serve.Pool))

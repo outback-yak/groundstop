@@ -272,7 +272,11 @@ groundstop model add <owner/repo>
 2. reads the model's header to learn its architecture and how much memory a token of context
    takes;
 3. picks the largest quantization that fits in 85% of this computer's memory together with its
-   context (or the one `--quant` names);
+   context, its vision tower and its draft model (or the one `--quant` names). The weights as
+   trained (F16, BF16) are taken only when nothing smaller is there or fits. What a runtime
+   leaves on disk is not counted: for Qwen4 on llama.cpp that is its engram table, 11.5 GB and
+   more of every quant, which `add` finds by reading each file's list of tensors and keeps on
+   disk with the flags the built-in recipes use. The recipe records it as `on_disk_bytes`;
 4. works out from the chat template how an agent turns thinking on and off, and writes that
    into the recipe's `[agent]` table;
 5. shows what it found and asks before it writes `recipes/<id>.toml`.
@@ -432,11 +436,17 @@ that fits your memory and refuses when none does; `--context` and `--lanes` make
 Then `model pull`, and `model check` to see whether it calls tools at all. Two things to know
 about the recipe it writes:
 
-- Its memory is an estimate from the model's header: the files, the KV cache and 1 GiB. For
-  Qwen4 the estimate is wrong in both directions. It counts the 11.5 GB n-gram table, which
-  stays on disk, and it takes 20 kB of memory per token of context where the server held 30 kB
-  and more. Use the built-in recipes for Qwen4, or write `memory` into your recipe from what
-  you measure.
+- Its memory is an estimate from the model's header: the files, less what stays on disk
+  (`on_disk_bytes` under `[shape]`), the KV cache and 1 GiB. For Qwen4 on llama.cpp it leaves
+  out the engram table and counts 56 kB per token of context, which is what the server held
+  when measured with up to 131,072 tokens and the MTP draft; the header alone says 20 kB. It
+  is still an estimate, within about 1 GB of the built-in recipes' measured figures and too
+  low beyond 200,000 tokens of pool. Write `memory` into your recipe from what you measure.
+- `add` takes the largest quant that fits, so the model fills what models may use and may
+  leave no room for a sandbox, which runs in what the model leaves. `add` says so when that
+  happens. `--quant` with a smaller one, `--lanes`, `--context` and `--no-images` leave more:
+  on a Mac with 24 GB, `--quant UD-IQ2_XS --lanes 2 --context 32768 --no-images` leaves room
+  for one.
 - With `--lanes 1` or several, llama.cpp is started with its host prompt cache off
   (`--cache-ram 0`): the cache would take up to 8 GiB that no figure counts.
 
@@ -550,8 +560,12 @@ To use it:
 - A model server is not stopped when it has been idle.
 - A recipe's layout (lanes, context) is not fitted to the computer's memory: each built-in
   recipe is sized for one size of Mac.
-- `model add`'s memory estimate does not know which files stay on disk, nor what a draft head
-  or a vision tower adds per token of context ("A smaller Mac").
+- `model add`'s memory estimate knows what stays on disk and what context costs only for the
+  architectures this project measured on llama.cpp (Qwen4). For the others it is the files,
+  the header's KV cache and 1 GiB, and it does not know what a draft head or a vision tower
+  adds per token of context ("A smaller Mac").
+- `model add` takes the largest quant that fits what models may use, not the largest that
+  leaves room for a sandbox beside it. It says when none is left.
 - `model check` measures memory as macOS's footprint, which leaves out model files that
   llama.cpp maps. It can raise a recipe's figure and cannot confirm one.
 - `runtime update` does not compare the old and the new version for you. Run `model check`

@@ -209,7 +209,9 @@ vision tower, 63.3 GB of files. No llama.cpp release loads it: the support was m
 - No long agent run on the 2-bit quant, and no sandbox run on the built-in `qwen4-iq2xs` recipe
   as it is now, without the vision tower: the eval above served the 2-bit files with it. The
   recipe passed `groundstop model check`, and its server reports that it reads no images.
-- `model add` still estimates memory from the model's header, counts the n-gram table that stays
-  on disk, and takes 20 kB per token of context for Qwen4.
+- `model add` estimated memory from the model's header, counted the n-gram table that stays
+  on disk, and took 20 kB per token of context for Qwen4. (Changed later the same day: it
+  leaves the table out and counts 56 kB per token for this architecture on llama.cpp;
+  docs/MODELS.md, "Adding a model from Hugging Face".)
 - `model check` still reads `footprint`.
 - A recipe's layout is not fitted to the computer.
