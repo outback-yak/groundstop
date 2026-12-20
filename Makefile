@@ -8,7 +8,7 @@ GO ?= go
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: all build eval install uninstall runtime dist test test-vm vet fmt cross check
+.PHONY: all build eval install uninstall runtime dist app app-package test test-vm vet fmt cross check
 
 all: build
 
@@ -42,6 +42,16 @@ runtime:
 # The release workflow runs the same script on a tag.
 dist:
 	./scripts/dist.sh "$(VERSION)"
+
+# The Mac app, into macos/build/Groundstop.app (macos/README.md). It needs the
+# Swift toolchain of the Command Line Tools, not Xcode, and carries the release
+# in dist/ when there is one, for a Mac that has no groundstop command yet.
+app:
+	./macos/scripts/build-app.sh
+
+# The Mac app packed for someone else: a disk image and a zip in macos/dist/.
+app-package:
+	./macos/scripts/package.sh
 
 test:
 	$(GO) test -count=1 -timeout 5m ./...

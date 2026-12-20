@@ -20,11 +20,28 @@ You need a Mac with Apple silicon, and on it:
 nothing built in fits: you serve a smaller model yourself, as
 [Your own model or model server](../../guides/your-own-model/#on-a-mac-with-16-gb) says.
 
+## On a Mac: the app
+
+The Mac app does everything on this page through a guide, and is how most people start.
+Download `Groundstop-<version>.dmg` from the
+[releases page](https://github.com/outback-yak/groundstop/releases) (until the first release, the
+newest release candidate has it), drag Groundstop to Applications and open it. The app needs
+macOS 26. It is not notarized, so the first time, open System Settings › Privacy & Security and
+click **Open Anyway**.
+
+Its guide installs the `groundstop` command and its engine, starts the daemon, suggests a model
+for your Mac and downloads it, and starts your first sandbox. The rest of this page does the same
+from a terminal, and every command on it works beside the app.
+
 ## 1. Install the command
 
 ```bash
 curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
 ```
+
+Until the first release there are only release candidates, which `latest` does not pick: put
+`GROUNDSTOP_VERSION=v0.1.0-rc2` before `sh`, and the candidate's address
+(`releases/download/v0.1.0-rc2/install.sh`) in place of `latest/download/install.sh`.
 
 The installer downloads the latest release, checks it against the checksums the release
 publishes, and puts `groundstop` in `~/.local/bin`, for your user only. It says so when that

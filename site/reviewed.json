@@ -1,10 +1,10 @@
 {
 	"index": {
-		"README.md#Requirements": "c62d0f4fe7f70297",
+		"README.md#Requirements": "0b9405ed770a20f9",
 		"README.md#Not built yet": "16ca8c30ca2a9c13"
 	},
 	"start/first-sandbox": {
-		"README.md#Quick start": "bbb0e1640cce5727",
+		"README.md#Quick start": "8595527e7d0f8c56",
 		"docs/ONBOARDING.md#The steps": "4ed91c360a1e7451",
 		"internal/onboard/report.go#FirstTask": "191de6d899715e9c"
 	},
@@ -35,7 +35,7 @@
 	},
 	"guides/troubleshooting": {
 		"docs/ONBOARDING.md#When something is broken": "c5fffa692ee56f06",
-		"README.md#Every day": "d9f56fffea6ebf58",
+		"README.md#Every day": "3a3063c07fc1a410",
 		"docs/SPEC.md#12. Command line": "955bde961c717fb8"
 	}
 }

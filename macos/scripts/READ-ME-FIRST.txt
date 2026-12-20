@@ -1,0 +1,101 @@
+GROUNDSTOP FOR MAC
+==================
+
+Coding agents in sandboxes, on your own Mac. An agent works on a copy of your
+project inside a sealed virtual machine, with a model that runs on this Mac.
+Your code and your conversation do not leave it.
+
+
+WHAT YOU NEED
+-------------
+
+  - A Mac with Apple silicon (M1 or later). Intel Macs cannot run sandboxes.
+  - macOS 26 (Tahoe) or later.
+  - 24 GB of memory or more for the built-in models. With 16 GB, the app still
+    runs, and you can point it at a smaller model of your own.
+  - 30 to 45 GB of free disk for a model, plus a few GB for sandboxes.
+  - An internet connection for the first setup. After that it works offline.
+
+
+INSTALL
+-------
+
+  1. Drag Groundstop to the Applications folder.
+
+  2. Open it. The first time, macOS will say it cannot verify the app: this
+     build is not signed with an Apple Developer ID. To open it anyway, do
+     ONE of these:
+
+       a. Open System Settings > Privacy & Security, scroll down to the line
+          about Groundstop, and click "Open Anyway". Then open the app again.
+
+       b. Or, in Terminal:
+
+            xattr -dr com.apple.quarantine /Applications/Groundstop.app
+
+  3. The setup guide opens by itself. It takes you through:
+
+       - what this Mac can run;
+       - starting Groundstop's background program (the "daemon"): no
+         administrator password is needed. The first start also fetches
+         and builds what sandboxes run on: about 2.5 GB, a minute or two;
+       - choosing a model, which is one download of 25 to 40 GB. The guide
+         suggests one for your Mac's memory and shows its sums: on a 24 or
+         32 GB Mac, the 2-bit Qwen4 (qwen4-iq2xs). You can also
+         use your own: any GGUF model from Hugging Face, or a server you
+         already run, such as Ollama or LM Studio. Groundstop never starts or
+         stops a server you run: open it, and it is used while it answers;
+       - dictation, if you want to talk instead of type (optional);
+       - where everything is kept on disk.
+
+     Every step says what it will do before it does it, and can be skipped.
+
+  4. Start a sandbox: say what the agent should do, in a folder of yours or a
+     new one. The model it will use is shown at the left of the box where you
+     type; click it to choose another. Every sandbox shows its model under its
+     name and beside its message box. Its work comes back as changes you review before anything is
+     written to your folder.
+
+
+WHAT IT PUTS ON YOUR MAC
+------------------------
+
+  /Applications/Groundstop.app            the app
+  ~/.local/bin/groundstop                 the command the app and the daemon use
+  ~/.local/libexec/groundstop             the virtual machine engine
+  ~/.local/state/groundstop               settings, and every sandbox
+  ~/.local/share/groundstop               models and what sandboxes run on
+  ~/Library/Application Support/Groundstop  the speech model, if you use dictation
+
+The app's Storage page shows what each of these takes, and deletes what you
+no longer want. Nothing is installed outside your home folder, and nothing
+needs an administrator password.
+
+
+UPDATING
+--------
+
+  Replace the app in Applications with the new one and open it. If the
+  Groundstop it carries is newer than the one running, the Overview offers
+  "Update": it installs the new command and moves the daemon onto it.
+  Sandboxes keep running.
+
+
+TO REMOVE IT
+------------
+
+  1. In Terminal:   ~/.local/bin/groundstop stop
+  2. Delete the folders listed above, and the app.
+
+
+GOOD TO KNOW
+------------
+
+  - Every sandbox starts sealed: it reaches the model and nothing else, until
+    you say otherwise for that sandbox. Every request it makes is logged.
+  - The app works beside a terminal: everything it does, the "groundstop"
+    command does too. "groundstop help tour" explains the parts in two minutes.
+  - If something does not work:   ~/.local/bin/groundstop doctor
+    says what is wrong and how to fix it.
+  - Source, documentation and licence (Apache 2.0):
+    https://github.com/outback-yak/groundstop

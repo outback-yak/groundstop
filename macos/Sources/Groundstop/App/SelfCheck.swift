@@ -1,0 +1,407 @@
+import AppKit
+import Foundation
+
+/// Checks of a build that run from a terminal and print what they find:
+///
+///   Groundstop --probe                 read the daemon as the app does, changing nothing
+///   Groundstop --exercise              take every action, against a daemon on the fake driver only
+///   Groundstop --transcribe file.wav   run the speech model on a recording
+///   Groundstop --ledger                which model wrote how many tokens, as the Overview shows it
+///   Groundstop --install-cli-to <dir>  install the bundled groundstop command under <dir>, as the guide does under ~/.local
+///   Groundstop --install-speech        download the speech model
+///
+/// (macos/README.md.)
+enum SelfCheck {
+    static func runIfAsked() -> Bool {
+        let args = CommandLine.arguments
+        if args.contains("--probe") {
+            run { await probe() }
+            return true
+        }
+        if let i = args.firstIndex(of: "--transcribe"), args.count > i + 1 {
+            run { await transcribe(args[i + 1]) }
+            return true
+        }
+        if let i = args.firstIndex(of: "--install-cli-to"), args.count > i + 1 {
+            do {
+                let path = try CLI.installFromBundle(prefix: args[i + 1])
+                print("installed", path)
+            } catch {
+                print("FAILED:", error.words)
+                exit(1)
+            }
+            return true
+        }
+        if args.contains("--versions") {
+            for (a, b, want) in [("v0.1.0-rc2", "v0.1.0-rc1", true), ("v0.1.0-rc1", "v0.1.0-rc2", false), ("v0.1.0", "v0.1.0-rc9", true),
+                                 ("v0.1.0-rc10", "v0.1.0-rc9", true), ("v0.2.0-rc1", "v0.1.9", true), ("v0.1.0-rc2", "0.1.0-dev+5946303b9d38", false),
+                                 ("v0.1.0-rc2", "v0.1.0-rc2", false), ("v0.1.0-rc2", "v0.1.0", false)] {
+                let got = ReleaseVersion.newer(a, than: b)
+                print(got == want ? "ok    " : "FAILED", a, "newer than", b, "=", got)
+            }
+            return true
+        }
+        if args.contains("--ledger") {
+            run {
+                let client = DaemonClient(socketPath: Paths.socket)
+                let ledger = TokenLedger()
+                let started = Date()
+                guard let list = try? await client.sandboxes() else { return print("no daemon") }
+                await ledger.refresh(sandboxes: list, client: client)
+                print(String(format: "looked at %d sandboxes in %.2f s", list.count, Date().timeIntervalSince(started)))
+                let providers = (try? await client.providers()) ?? []
+                for row in ledger.rows(sandboxes: list, providers: providers) {
+                    print(" ", row.title.padding(toLength: 52, withPad: " ", startingAt: 0), Fmt.compact(row.output).padding(toLength: 8, withPad: " ", startingAt: 0), row.sandboxes, "sandboxes")
+                }
+            }
+            return true
+        }
+        if args.contains("--exercise") {
+            run { await exercise() }
+            return true
+        }
+        if args.contains("--install-speech") {
+            run { await installSpeech() }
+            return true
+        }
+        return false
+    }
+
+    private static func run(_ work: @escaping @MainActor () async -> Void) {
+        Task { @MainActor in
+            await work()
+            exit(0)
+        }
+        dispatchMain()
+    }
+
+    @MainActor
+    private static func probe() async {
+        let client = DaemonClient(socketPath: Paths.socket)
+        print("socket", Paths.socket)
+        do {
+            let v = try await client.version()
+            print("daemon", v.daemon ?? "?", "driver", v.driver ?? "?", "isolation", v.isolation ?? "?")
+            let list = try await client.sandboxes()
+            print("sandboxes", list.count, "running", list.filter(\.isRunning).count)
+            let o = try await client.overview()
+            print("providers", (o.providers ?? []).map { "\($0.name)=\($0.state ?? "?")" }.joined(separator: " "))
+            let m = try await client.models()
+            print("models", (m.models ?? []).map(\.id).joined(separator: " "), "runtimes", (m.runtimes ?? []).map(\.name).joined(separator: " "))
+            let ob = try await client.onboarding()
+            print("onboarding ready", ob.ready ?? false, "pick", ob.advice?.pick ?? "", "steps", (ob.steps ?? []).map { "\($0.id)=\($0.state ?? "")" }.joined(separator: " "))
+            let d = try await client.doctor()
+            print("doctor checks", d.checks?.count ?? 0, "failing", (d.checks ?? []).filter { $0.ok != true }.count, "leftovers", d.leftovers?.count ?? 0)
+            print("settings naming", (try await client.hostSettings()).naming ?? "?")
+
+            // The memory picture.
+            var targets: [MemoryReader.Target] = []
+            for p in o.providers ?? [] where (p.pid ?? 0) > 0 {
+                targets.append(.init(id: p.name, kind: .model, name: p.name, detail: "", pid: Int32(p.pid!), planned: p.memory_bytes.map(UInt64.init)))
+            }
+            for sb in list where (sb.supervisor_pid ?? 0) > 0 {
+                targets.append(.init(id: sb.id, kind: .sandbox, name: sb.name, detail: "", pid: Int32(sb.supervisor_pid!)))
+            }
+            let snap = await MemoryReader().snapshot(targets: targets, includeSelf: true, speechLoaded: false)
+            print("memory total", Fmt.bytes(Double(snap.system.total)), "free", Fmt.bytes(Double(snap.system.free)),
+                  "used", Fmt.bytes(Double(snap.system.used)), "cached", Fmt.bytes(Double(snap.system.cached)),
+                  "swap", Fmt.bytes(Double(snap.system.swapUsed)), "pressure", snap.system.pressureWords)
+            for e in snap.entries {
+                print("  ", e.kind.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0),
+                      Fmt.bytes(Double(e.held)).padding(toLength: 9, withPad: " ", startingAt: 0), e.name, "(\(e.pids.count) processes)")
+            }
+            print("  other", Fmt.bytes(Double(snap.other)))
+
+            // One conversation, read from its event log.
+            if let sb = list.max(by: { ($0.last_seq ?? 0) < ($1.last_seq ?? 0) }) {
+                var builder = TimelineBuilder()
+                var count = 0
+                let started = Date()
+                let stream = client.events(sb.id, after: 0)
+                let target = sb.last_seq ?? 0
+                for try await message in stream {
+                    guard let data = message.data.data(using: .utf8), let e = try? JSONDecoder().decode(LogEvent.self, from: data) else {
+                        print("  undecodable event:", message.data.prefix(120))
+                        continue
+                    }
+                    builder.ingest(e)
+                    count += 1
+                    if e.seq >= target { break }
+                }
+                var kinds: [String: Int] = [:]
+                var steps = 0
+                for item in builder.items {
+                    switch item.body {
+                    case .user: kinds["user", default: 0] += 1
+                    case .agent: kinds["agent", default: 0] += 1
+                    case .turn: kinds["turn", default: 0] += 1
+                    case .rule: kinds["rule", default: 0] += 1
+                    case .steps(let s):
+                        kinds["groups", default: 0] += 1
+                        steps += s.count
+                    }
+                }
+                print("events of \(sb.name): \(count) read in \(String(format: "%.2f", Date().timeIntervalSince(started))) s →", kinds.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "), "steps", steps, "model calls", builder.modelCalls)
+                if case .steps(let s)? = builder.items.last(where: { if case .steps = $0.body { return true } else { return false } })?.body {
+                    for step in s.suffix(4) { print("   ", step.verb, "|", step.object.prefix(70), "|", step.meta) }
+                }
+                let cs = try await client.changes(sb.id)
+                print("changes n", cs.n ?? 0, "files", cs.files?.count ?? 0)
+                let net = try await client.network(sb.id)
+                print("network", net.mode ?? "?", "hosts", net.hosts?.count ?? 0)
+                let reqs = try await client.requests(sb.id, outcome: nil, host: nil, model: false, before: nil, limit: 3)
+                print("requests", reqs.requests?.count ?? 0, "next", reqs.next_before.map(String.init) ?? "-")
+            }
+        } catch {
+            print("FAILED:", error.words)
+            exit(1)
+        }
+    }
+
+    /// Every action the app can take, against a daemon that runs the fake
+    /// driver: nothing here is ever sent to a daemon that runs real sandboxes.
+    @MainActor
+    private static func exercise() async {
+        let client = DaemonClient(socketPath: Paths.socket)
+        var failures = 0
+        func step(_ name: String, _ work: () async throws -> String) async {
+            do {
+                print("ok  ", name.padding(toLength: 28, withPad: " ", startingAt: 0), try await work())
+            } catch {
+                failures += 1
+                print("FAIL", name.padding(toLength: 28, withPad: " ", startingAt: 0), error.words, "[\(error.daemonCode)]")
+            }
+        }
+        func wait(_ id: String, until: (Sandbox) -> Bool) async throws -> Sandbox {
+            for _ in 0..<80 {
+                let sb = try await client.sandbox(id)
+                if until(sb) { return sb }
+                try await Task.sleep(for: .milliseconds(150))
+            }
+            throw CLI.Failure.failed("timed out waiting on the sandbox")
+        }
+        do {
+            let v = try await client.version()
+            guard v.driver == "fake" else {
+                print("This daemon's driver is \(v.driver ?? "?"), not fake: nothing was done. Point GROUNDSTOP_STATE_DIR at a throwaway daemon.")
+                exit(2)
+            }
+        } catch {
+            print("FAILED:", error.words)
+            exit(1)
+        }
+        var id = ""
+        await step("create") {
+            var new = DaemonClient.NewSandbox()
+            new.task = "hello from the app"
+            new.thinking = "high"
+            new.approvalMode = "ask"
+            new.network = ["mode": "gated", "registries": true]
+            let sb = try await client.createSandbox(new)
+            id = sb.id
+            return "\(sb.id) \(sb.name) state=\(sb.state) mode=\(sb.mode)"
+        }
+        guard !id.isEmpty else { exit(1) }
+        await step("first turn") {
+            let sb = try await wait(id) { $0.state == "idle" && ($0.usage?.turns ?? 0) >= 1 }
+            return "thinking=\(sb.thinking ?? "") approvals=\(sb.approval_mode ?? "") context=\(Fmt.percent(sb.usage?.contextFraction))"
+        }
+        // The live stream, read while a slow answer is written.
+        let live = Task { () -> String in
+            var deltas = 0
+            var kinds = Set<String>()
+            for try await m in client.live(id) {
+                kinds.insert(m.event)
+                if m.event == "text" { deltas += 1 }
+                if deltas >= 4 { break }
+            }
+            return "\(deltas) text deltas; events \(kinds.sorted().joined(separator: ","))"
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        await step("send (slow answer)") {
+            _ = try await client.send(id, text: "slow one two three four five six seven")
+            return "sent"
+        }
+        await step("live stream") { try await live.value }
+        await step("turn ends") {
+            let sb = try await wait(id) { $0.state == "idle" && ($0.usage?.turns ?? 0) >= 2 }
+            return "turns=\(sb.usage?.turns ?? 0)"
+        }
+        await step("send with an image") {
+            // A one-pixel PNG.
+            let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+            var list: [DaemonClient.Attachment] = []
+            if let problem = ImageIntake.add(png, name: "dot.png", to: &list) { throw CLI.Failure.failed(problem) }
+            _ = try await client.send(id, text: "look at this", images: list)
+            _ = try await wait(id) { $0.state == "idle" && ($0.usage?.turns ?? 0) >= 3 }
+            return "sent \(list[0].mime)"
+        }
+        await step("ask, then approve") {
+            _ = try await client.send(id, text: "ask to delete everything")
+            let sb = try await wait(id) { !$0.asks.isEmpty }
+            let ask = sb.asks[0]
+            let after = try await client.answer(id, approval: ask.id, approve: true)
+            return "asked \"\(ask.prompt ?? "")\" id=\(ask.id); \(after.asks.count) left"
+        }
+        await step("ask, then deny") {
+            _ = try await wait(id) { $0.state == "idle" }
+            _ = try await client.send(id, text: "ask again")
+            let sb = try await wait(id) { !$0.asks.isEmpty }
+            _ = try await client.answer(id, approval: sb.asks[0].id, approve: false)
+            return "denied"
+        }
+        await step("thinking level") { (try await client.setThinking(id, level: "xhigh")).thinking ?? "" }
+        await step("approval mode") { (try await client.setApprovalMode(id, mode: "auto")).approval_mode ?? "" }
+        await step("auto compaction") { String(describing: (try await client.setAutoCompaction(id, enabled: false)).auto_compaction) }
+        await step("compact") {
+            _ = try await wait(id) { $0.state == "idle" }
+            _ = try await client.compact(id, keep: "the plan")
+            return "asked"
+        }
+        await step("rename") { (try await client.rename(id, to: "Renamed by the app")).name }
+        await step("network: allow hosts") {
+            let sb = try await client.setNetwork(id, allow: ["example.com", "*.example.org"])
+            return "\(sb.mode) allow=\(sb.network?.allow ?? []) registries=\(sb.network?.registries ?? false)"
+        }
+        await step("network: open") { (try await client.setNetwork(id, mode: "open")).mode }
+        await step("network: sealed") { (try await client.setNetwork(id, mode: "sealed", registries: false)).mode }
+        await step("network info") {
+            let n = try await client.network(id)
+            return "mode=\(n.mode ?? "") registry hosts=\(n.registry_hosts?.count ?? 0)"
+        }
+        await step("requests") { "\((try await client.requests(id, outcome: "deny", host: nil, model: true, before: nil)).requests?.count ?? 0) listed" }
+        await step("collect") {
+            do {
+                let c = try await client.collect(id)
+                return "change set \(c.n ?? 0), \(c.files?.count ?? 0) files"
+            } catch let e as DaemonError where e.code == "not_implemented" {
+                return "skipped: the fake driver has no workspace to copy out"
+            }
+        }
+        await step("event log") {
+            var b = TimelineBuilder()
+            let target = try await client.sandbox(id).last_seq ?? 0
+            for try await m in client.events(id, after: 0) {
+                if let d = m.data.data(using: .utf8), let e = try? JSONDecoder().decode(LogEvent.self, from: d) {
+                    b.ingest(e)
+                    if e.seq >= target { break }
+                }
+            }
+            var users = 0, agents = 0, turns = 0, steps = 0
+            for item in b.items {
+                switch item.body {
+                case .user: users += 1
+                case .agent: agents += 1
+                case .turn: turns += 1
+                case .steps(let s): steps += s.count
+                case .rule: break
+                }
+            }
+            return "\(target) events → \(users) from you, \(agents) answers, \(turns) turns, \(steps) steps"
+        }
+        await step("stop") { (try await client.stop(id)).state }
+        await step("message while off") {
+            do {
+                _ = try await client.send(id, text: "anyone there?")
+                throw CLI.Failure.failed("the daemon took a message for a stopped sandbox")
+            } catch let e as DaemonError {
+                return "refused as it should be: \(e.code)"
+            }
+        }
+        await step("remove while running") {
+            _ = try await client.start(id)
+            do {
+                try await client.remove(id)
+                throw CLI.Failure.failed("the daemon removed a running sandbox")
+            } catch let e as DaemonError {
+                return "refused as it should be: \(e.code)"
+            }
+        }
+        await step("stop and remove") {
+            _ = try await client.stop(id)
+            try await client.remove(id)
+            return "gone"
+        }
+        await step("acceptance required") {
+            // A folder whose sandbox file asks for an open network.
+            let dir = NSTemporaryDirectory() + "groundstop-exercise-\(UUID().uuidString.prefix(8))"
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try "spec = 1\n[network]\nmode = \"open\"\n".write(toFile: dir + "/groundstop.toml", atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(atPath: dir) }
+            var new = DaemonClient.NewSandbox()
+            new.path = dir
+            do {
+                let sb = try await client.createSandbox(new)
+                _ = try? await client.stop(sb.id)
+                try? await client.remove(sb.id)
+                throw CLI.Failure.failed("started without asking")
+            } catch let e as DaemonError where e.code == "acceptance_required" {
+                let fields = (e.acceptance?.fields ?? []).map { "\($0.field ?? "")=\($0.value?.display ?? "")" }.joined(separator: ", ")
+                new.accept = e.acceptance?.hash
+                let sb = try await client.createSandbox(new)
+                _ = try await client.stop(sb.id)
+                try await client.remove(sb.id)
+                return "asked for [\(fields)]; accepted, started as \(sb.mode), removed"
+            }
+        }
+        await step("host settings") {
+            let before = try await client.hostSettings().naming ?? "task"
+            let changed = try await client.setHostSettings(naming: before == "folder" ? "task" : "folder").naming ?? ""
+            _ = try await client.setHostSettings(naming: before)
+            return "\(before) → \(changed) → \(before)"
+        }
+        await step("doctor, onboarding, models") {
+            let d = try await client.doctor()
+            let o = try await client.onboarding()
+            let m = try await client.models()
+            return "\(d.checks?.count ?? 0) checks; ready=\(o.ready ?? false), pick=\(o.advice?.pick ?? "none"); \(m.models?.count ?? 0) models"
+        }
+        print(failures == 0 ? "\nEvery step passed." : "\n\(failures) steps failed.")
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    private static func installSpeech() async {
+        let d = Dictation()
+        print("speech folder", Paths.speechDir, "installed", d.installed)
+        if !d.installed {
+            let watch = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    print(String(format: "  %3.0f%%", d.downloadFraction * 100), d.downloadNote)
+                }
+            }
+            await d.install()
+            watch.cancel()
+        }
+        print("installed", d.installed, d.error ?? "", Dictation.modelDirectory()?.path ?? "")
+        let size = DiskUsage.size(of: Paths.speechDir)
+        print("on disk", Fmt.bytes(Double(size.bytes)), "in", size.files, "files")
+    }
+
+    @MainActor
+    private static func transcribe(_ path: String) async {
+        let d = Dictation()
+        guard d.installed else {
+            print("The speech model is not downloaded. Run: Groundstop --install-speech")
+            exit(1)
+        }
+        do {
+            let before = ProcessInfoReader.usage(getpid())?.footprint ?? 0
+            var started = Date()
+            try await d.load()
+            print(String(format: "loaded in %.2f s", Date().timeIntervalSince(started)))
+            for round in 1...3 {
+                started = Date()
+                let text = try await d.transcribe(file: URL(fileURLWithPath: path))
+                print("round \(round):", d.lastTiming, String(format: "(%.2f s in all)", Date().timeIntervalSince(started)))
+                if round == 1 { print("text:", text) }
+            }
+            let after = ProcessInfoReader.usage(getpid())?.footprint ?? 0
+            print("memory: \(Fmt.bytes(Double(before))) before the model, \(Fmt.bytes(Double(after))) with it loaded")
+        } catch {
+            print("FAILED:", error.localizedDescription)
+            exit(1)
+        }
+    }
+}

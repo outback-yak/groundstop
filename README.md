@@ -16,6 +16,9 @@ changed and take it, or not.
 - **The network is sealed by default.** The agent reaches its model and nothing else. Every
   request it makes is decided on your Mac, outside the machine, and written to a log.
 - **It all stays on your Mac, the model too.** No account, no API key, no cloud.
+- **On a Mac, it is an app.** Download the disk image, drag Groundstop to Applications, and its
+  guide sets up the rest: the daemon, the engine, a model that fits your Mac. Everything the app
+  does, the `groundstop` command does too.
 - **A 24 GB Mac is enough to start.** A MacBook Air serves Qwen4-35B-A3B, a 35-billion-parameter
   model, at 2 bits, with room for a sandbox beside it. A bigger Mac serves the same model at
   4 bits, faster and with more context ("Which Mac?" below).
@@ -88,9 +91,12 @@ isolates nothing.
 
 On a Mac with Apple silicon you need:
 
-- **Nothing else to install first.** A release is one download: the `groundstop` binary and the
-  virtual machine engine, already built. No Go, git, Rust or Homebrew. (Building from a checkout
-  instead needs Go, git and Rust's `cargo`: "Install in detail" below.)
+- **Nothing else to install first.** A release is one download: the Mac app's disk image, which
+  carries the `groundstop` command and the virtual machine engine, already built; or, for the
+  command line alone, the same command and engine as a tarball. No Go, git, Rust or Homebrew.
+  (Building from a checkout instead needs Go, git and Rust's `cargo`: "Install in detail" below.)
+- **macOS 26 (Tahoe) or newer for the app.** The command line needs no particular version
+  beyond what the engine needs; `qwen4s` needs macOS 26.4 ("Which Mac?").
 - **A model that fits your memory.** "Which Mac?" above says which to start with. Groundstop
   downloads it, checks every file against its checksum, and serves it for you.
 - **Memory for the model and the sandboxes together.** "Memory" below has the figures.
@@ -158,11 +164,39 @@ Mac sold with 32 GB has 34.4 of them.
 
 On a Mac with Apple silicon.
 
+### The Mac app
+
+1. **Download** `Groundstop-<version>.dmg` from the
+   [releases page](https://github.com/outback-yak/groundstop/releases). Until the first release,
+   the newest release candidate has it.
+2. **Drag Groundstop to Applications, and open it.** The app is not notarized (that takes an
+   Apple Developer ID), so the first time macOS says it cannot check it: open System Settings ›
+   Privacy & Security and click **Open Anyway**, or run
+   `xattr -dr com.apple.quarantine /Applications/Groundstop.app`.
+3. **Follow the guide.** It shows what this Mac can run, installs the `groundstop` command and
+   its engine under `~/.local` and starts the daemon (no administrator password), suggests a model
+   for your memory and downloads it, and says where everything is kept on disk. Every step says
+   what it will do first, and can be skipped.
+4. **Start a sandbox:** say what the agent should do, in a folder of yours or a new one. The
+   model it will use is at the left of the box you type in; click it to choose another. The
+   agent's work comes back as changes you review before anything is written to your folder.
+
+A newer copy of the app offers, on its Overview, to move the command and the daemon onto the
+version it carries; sandboxes keep running. "Read Me First" on the disk image says the same,
+with how to remove Groundstop. [macos/README.md](macos/README.md) says what the app shows and how
+it is built.
+
+### The command line
+
 **1. Install the command.**
 
 ```bash
 curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
 ```
+
+Until the first release there are only release candidates, which `latest` does not pick: name
+one, as in
+`curl -fsSL https://github.com/outback-yak/groundstop/releases/download/v0.1.0-rc2/install.sh | GROUNDSTOP_VERSION=v0.1.0-rc2 sh`.
 
 The installer downloads the latest release, checks it against the checksums the release
 publishes, and puts `groundstop` in `~/.local/bin` and its engine in `~/.local/libexec/groundstop`,
@@ -249,7 +283,10 @@ every part of the installation and says how to fix what is wrong.
 
 Groundstop has three parts: the **daemon**, which runs the sandboxes; the **command line**,
 `groundstop`, which does everything; and the **web app**, an optional page in your browser that
-shows what the commands show. The commands follow that shape.
+shows what the commands show. The commands follow that shape. On a Mac, the **Mac app** is the
+way most people start ("Quick start"): a native window onto the same daemon, with everything the
+web app has, plus what takes what memory and disk, tokens by model, and dictation on the Mac
+([macos/README.md](macos/README.md)).
 
 | | |
 |---|---|
@@ -398,8 +435,9 @@ picking the largest quantization that fits this computer. On 16 GB, or for a mod
 GGUF, serve it yourself and add it as a provider. Groundstop then assumes little about it (a
 context of 32,768 tokens, text only, no thinking) unless a recipe says more.
 
-A sandbox file that names no provider uses the only local one, or else the one Groundstop runs,
-or else, when none or several run, the default that `config.toml` names (`[models]` with
+A sandbox started from the Mac app or the API can name its provider. A sandbox file that names no
+provider uses the only local one, or else the one that runs (one Groundstop runs, or a server you
+run yourself, such as Ollama, while it answers), or else, when none or several run, the default that `config.toml` names (`[models]` with
 `default = "qwen4s"`). A provider anywhere but on this computer is remote: it can be added and
 listed, but no sandbox can use one yet, because the gateway does not handle secrets.
 
@@ -497,15 +535,17 @@ Two stand-ins remain, for tests and the demo below:
 curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh
 ```
 
-A release is three files on the
-[releases page](https://github.com/outback-yak/groundstop/releases), made by
-[.github/workflows/release.yml](.github/workflows/release.yml) from a tag:
+A release is four files on the
+[releases page](https://github.com/outback-yak/groundstop/releases). Three are made by
+[.github/workflows/release.yml](.github/workflows/release.yml) from a tag; the disk image is
+built on a Mac around that release's own tarball and added to it ("Making a release"):
 
 | File | What |
 |---|---|
+| `Groundstop-<version>.dmg` | The Mac app, with this release's `groundstop` and engine inside it, a shortcut to Applications, and "Read Me First". The app's guide installs the command and the engine as the installer does. |
 | `groundstop-<version>-darwin-arm64.tar.gz` | `bin/groundstop`; `libexec/groundstop/engine/`, Gondolin's engine built at the commit `scripts/runtime.sh` pins, and the libkrun runner; the licences of both |
 | `install.sh` | The installer, `scripts/install.sh` |
-| `SHA256SUMS` | The checksums of the two files above |
+| `SHA256SUMS` | The checksums of the files above |
 
 The installer refuses anything but macOS on Apple silicon, checks the tarball against
 `SHA256SUMS` before it unpacks anything, and then replaces each part whole, so an interrupted
@@ -527,7 +567,9 @@ The release's binaries are signed ad hoc, as the Go and Rust linkers sign them, 
 Apple Developer ID, and are not notarized. macOS runs them as they are because `curl` does not
 mark what it downloads as quarantined; a tarball downloaded with a web browser is, and macOS
 then refuses to open its programs until you remove the mark
-(`xattr -dr com.apple.quarantine <folder>`).
+(`xattr -dr com.apple.quarantine <folder>`). The Mac app is signed ad hoc too, so a disk image
+downloaded with a browser needs "Open Anyway" once (Quick start); the app clears the mark from
+the command and the engine it installs.
 
 ### Making a release
 
@@ -541,6 +583,17 @@ git tag v0.2.0 && git push origin v0.2.0
 and cargo, and `GROUNDSTOP_FROM=dist sh dist/install.sh` installs them. GitHub's Macs cannot run
 a virtual machine inside theirs, so the workflow tries the installer and the binary there, but
 starts no sandbox: try a release candidate on a Mac before tagging the release.
+
+Once the workflow has published the release, add the Mac app to it, on a Mac with the Command Line
+Tools for macOS 26 and `gh` signed in:
+
+```bash
+macos/scripts/release.sh v0.2.0
+```
+
+It downloads the release's tarball and checks it against the release's `SHA256SUMS`, builds the
+app around it, packs `Groundstop-v0.2.0.dmg`, and uploads it with its line added to
+`SHA256SUMS`. The app is not built by the workflow: it needs Swift 6.2 and the macOS 26 SDK.
 
 ### From a checkout
 
@@ -783,6 +836,7 @@ Then stop the daemon with Ctrl-C and remove `/tmp/groundstop-demo`, `/tmp/ground
 | `site/` | The public documentation site: an Astro Starlight project whose pages are written from this README and `docs/` when it is built. [site/README.md](site/README.md) says how to build and preview it. |
 | `scripts/runtime.sh` | Installs the `gondolin` driver's engine and guest kernel into the data directory. It is embedded in the binary (`scripts/scripts.go`), which `groundstop start` runs; `make runtime` runs it alone. |
 | `scripts/dist.sh`, `scripts/install.sh` | Build a release, and install one ("Install in detail"). |
+| `macos/` | The Mac app: a native window onto the daemon, with what takes what memory and disk, and dictation on the Mac. `make app` builds it, `make app-package` packs the disk image, `macos/scripts/release.sh` adds it to a release; [macos/README.md](macos/README.md) says how it is made and checked. |
 | `assets` | The mark, wordmark, icons and social card. `python3 assets/build.py` regenerates them; `assets/index.html` shows them. |
 
 The state directory is `$GROUNDSTOP_STATE_DIR`, else `$XDG_STATE_HOME/groundstop`, else

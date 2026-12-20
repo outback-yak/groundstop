@@ -107,6 +107,27 @@ A first visit to the web app lands on Welcome for as long as something is left t
 the overview after that. The page is plain files built into the binary, like the rest of the web
 app: no build step, nothing fetched.
 
+## The Mac app
+
+The Mac app ([macos/README.md](../macos/README.md)) has a setup guide that reads the same report
+and opens by itself on a Mac that is not set up; Help › Setup Guide opens it again. Its steps:
+what Groundstop is; what this Mac can run; the daemon and what sandboxes run on; a model;
+dictation; where files are kept; ready.
+
+- It does no step in a way of its own. The daemon and the parts are `groundstop start`, run for
+  the user with its output shown; a model is the same download and start the models sheet of the
+  web app uses; the first sandbox is New sandbox.
+- On a Mac with no `groundstop` command, the app carries one, copies it to `~/.local` as
+  `install.sh` does, and starts the daemon from there.
+- The model step shows every model of `advice.fits` with its sums (memory, download, room for
+  sandboxes, the reason), marks the pick, and leaves the choice to the user. It says, on the same
+  page, that the list is not a limit: any GGUF repository of Hugging Face (`groundstop model
+  add`), or a server the user runs (`groundstop provider add`).
+- It takes a Hugging Face token there, says what it is for and where it is kept, and sends it
+  with a download and nowhere else.
+- Two steps have no counterpart in `groundstop setup`: dictation (a speech model of the app's
+  own, with what it costs), and where everything is kept on disk, with the size of each part.
+
 ## When something is broken
 
 `groundstop doctor` stays the command for that. It has one line per check, the fix under each
