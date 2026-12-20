@@ -81,7 +81,7 @@ func (a *App) cmdDaemon(args []string) int {
 // ---- sandbox run ----
 
 func (a *App) cmdSandboxRun(args []string) int {
-	const synopsis = `run [path | --scratch] [--task "..."] [--until 8h|07:30] [--accept <hash>] [--allow-tags] [--driver <name>] [--json]`
+	const synopsis = `run [path | --scratch] [--task "..."] [--until 8h|07:30] [--accept <hash>] [--model <provider>] [--allow-tags] [--driver <name>] [--json]`
 	c := a.newCommand("run")
 	task := c.fs.String("task", "", "first message for the agent; replaces agent.task")
 	until := c.fs.String("until", "", `how long the agent works: a duration ("8h") or a clock time ("07:30"); replaces agent.until`)
@@ -91,6 +91,7 @@ func (a *App) cmdSandboxRun(args []string) int {
 	driverName := c.fs.String("driver", "", "require the daemon to use this driver")
 	thinking := c.fs.String("thinking", "", "the agent's thinking level: off, low, medium, high or xhigh")
 	approvals := c.fs.String("approvals", "", "auto: the agent's questions are answered yes; ask: they wait for you")
+	model := c.fs.String("model", "", "the model provider to use, by name (groundstop provider ls); replaces model.provider")
 	if code := a.parse(c, synopsis, args, 0, 1); code >= 0 {
 		return code
 	}
@@ -105,7 +106,7 @@ func (a *App) cmdSandboxRun(args []string) int {
 	if err != nil {
 		return a.fail(c, err)
 	}
-	req := api.CreateRequest{Path: abs, Accept: *acceptHash, AllowTags: *allowTags, Driver: *driverName, Thinking: *thinking, ApprovalMode: *approvals}
+	req := api.CreateRequest{Path: abs, Accept: *acceptHash, AllowTags: *allowTags, Driver: *driverName, Thinking: *thinking, ApprovalMode: *approvals, Provider: *model}
 	if *scratch {
 		req.Path, req.Scratch = "", true
 	}

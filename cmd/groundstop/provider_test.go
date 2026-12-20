@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -426,5 +428,61 @@ func TestProviderSwitch(t *testing.T) {
 	}
 	if c := checkNamed(report, "provider second"); !c.OK {
 		t.Errorf("doctor on a stopped provider: %+v", c)
+	}
+}
+
+// A model server the user runs (Ollama, LM Studio) is used while it answers,
+// though Groundstop never started it; a new sandbox can name its provider;
+// and every sandbox says which provider it uses (SPEC 8).
+func TestServerTheUserRuns(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.config("[web]\nport = 0\n")
+	h.startDaemon("--driver", "fake")
+
+	// A stand-in for Ollama: it answers /v1/models, and 404 to /health.
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			w.Write([]byte(`{"data":[{"id":"qwen4:35b"}]}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer ollama.Close()
+	for _, args := range [][]string{
+		{"provider", "add", "ollama", "--url", ollama.URL + "/v1", "--model", "qwen4:35b"},
+		{"provider", "add", "asleep", "--url", "http://127.0.0.1:1", "--model", "m"},
+		{"provider", "add", "hosted", "--url", "https://api.example.com/v1", "--model", "big", "--secret", "env:K"},
+	} {
+		if stdout, stderr, code := h.cli(args...); code != cli.ExitOK {
+			t.Fatalf("groundstop %v: exit %d, %s%s", args, code, stdout, stderr)
+		}
+	}
+	provider := func(id string) string {
+		var got string
+		h.eventually("the sandbox's provider", func() bool { got = h.get(id).Provider; return got != "" })
+		return got
+	}
+
+	// Of the two local servers neither is Groundstop's; the one that
+	// answers is the one a sandbox gets.
+	if got := provider(h.start(h.project("")).ID); got != "ollama" {
+		t.Errorf("a sandbox that names no provider got %q, want ollama", got)
+	}
+	// The user's choice wins, and needs no acceptance even where the file
+	// asked for a remote provider, which it replaces.
+	dir := h.project("[model]\nprovider = \"hosted\"\n")
+	sb, err := h.cl.Create(context.Background(), api.CreateRequest{Path: dir, Provider: "asleep"})
+	if err != nil {
+		t.Fatalf("create with a chosen provider: %v", err)
+	}
+	if got := provider(sb.ID); got != "asleep" {
+		t.Errorf("chosen provider: got %q, want asleep", got)
+	}
+	// A provider that is not there, or remote, is refused.
+	for _, name := range []string{"nope", "hosted"} {
+		if _, err := h.cl.Create(context.Background(), api.CreateRequest{Path: h.project(""), Provider: name}); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("create with provider %q: %v", name, err)
+		}
 	}
 }

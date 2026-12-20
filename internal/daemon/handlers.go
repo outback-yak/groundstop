@@ -23,6 +23,7 @@ import (
 	"github.com/outback-yak/groundstop/internal/event"
 	"github.com/outback-yak/groundstop/internal/flock"
 	"github.com/outback-yak/groundstop/internal/hostconfig"
+	"github.com/outback-yak/groundstop/internal/provider"
 	"github.com/outback-yak/groundstop/internal/sandboxfile"
 	"github.com/outback-yak/groundstop/internal/statedir"
 	"github.com/outback-yak/groundstop/internal/store"
@@ -270,6 +271,18 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
 		return
 	}
+	// A provider in the request is the user's own choice, like a network
+	// policy: the file's model.provider is set aside before anything is
+	// asked, so nothing of it needs accepting, and the user's is put in its
+	// place once the acceptance is settled (acceptAndCreate).
+	if req.Provider != "" {
+		if err := d.checkChosenProvider(req.Provider); err != nil {
+			d.dropScratch(scratch)
+			writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
+			return
+		}
+		loaded.File.Model.Provider = ""
+	}
 	// A network policy in the request is the user's own choice. It takes
 	// the place of the file's network section, so the file's is put back to
 	// the sealed default before anything is asked: nothing of it is used,
@@ -289,7 +302,7 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 	mode := d.namingMode()
 	name := initialName(fileName, loaded.File.Name, loaded.File.Agent.Task, mode)
 	id, apiErr := d.acceptAndCreate(loaded, req.Accept, agentStart{
-		Thinking: req.Thinking, ApprovalMode: req.ApprovalMode, Name: name, Net: net,
+		Thinking: req.Thinking, ApprovalMode: req.ApprovalMode, Name: name, Net: net, Provider: req.Provider,
 	})
 	if apiErr != nil {
 		d.dropScratch(scratch)
@@ -327,6 +340,29 @@ type agentStart struct {
 	Thinking, ApprovalMode string
 	Name                   store.Name
 	Net                    *store.NetStatus
+	// Provider is the model provider the user chose, in place of the
+	// sandbox file's.
+	Provider string
+}
+
+// checkChosenProvider checks a provider the user chose for a new sandbox:
+// one this computer has, and a local one, the only kind a sandbox can use.
+func (d *Daemon) checkChosenProvider(name string) error {
+	if !provider.ValidName(name) {
+		return fmt.Errorf("provider %q is not a provider name", name)
+	}
+	list, err := provider.All(d.layout.ConfigFile())
+	if err != nil {
+		return err
+	}
+	p, ok := provider.Find(list, name)
+	if !ok {
+		return fmt.Errorf("this computer has no model provider named %q; see: groundstop provider ls", name)
+	}
+	if p.Remote {
+		return fmt.Errorf("the provider %q is remote; sandboxes can use only local providers until the gateway handles secrets", name)
+	}
+	return nil
 }
 
 func checkAgentStart(thinking, mode string) error {
@@ -379,6 +415,9 @@ func (d *Daemon) acceptAndCreate(loaded *sandboxfile.Loaded, accept string, star
 		acceptedHash = hash
 	}
 
+	if start.Provider != "" {
+		loaded.File.Model.Provider = start.Provider
+	}
 	id, err := d.createSandbox(loaded, acceptedHash, start)
 	if err != nil {
 		return "", internal("", err)

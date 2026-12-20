@@ -437,7 +437,15 @@ func (s *Supervisor) model() (*driver.Model, string) {
 		return nil, err.Error()
 	}
 	runner := &modelrunner.Runner{Dir: layout.Models()}
-	chosen, why := chooseProvider(list, s.spec.Model.Provider, runner.Running)
+	chosen, why := chooseProvider(list, s.spec.Model.Provider, Serving(list, runner.Running))
+	// What was chosen is shown with the sandbox, so the user sees which
+	// model it talks to without reading its sandbox file.
+	s.update(func(st *store.State) {
+		st.Provider, st.ModelProblem = "", why
+		if chosen != nil {
+			st.Provider = chosen.Name
+		}
+	})
 	if chosen == nil {
 		return nil, why
 	}
@@ -457,6 +465,31 @@ func (s *Supervisor) model() (*driver.Model, string) {
 	return &driver.Model{Host: u.Hostname(), Port: port, ID: chosen.Model}, ""
 }
 
+// Serving reports, for a provider by name, whether its model server can be
+// counted on: one Groundstop runs (running), or a local server that
+// Groundstop cannot start and that answers, such as Ollama or LM Studio run
+// by the user. Such a server is never "started", so without this it would
+// never count as running and a sandbox would be given the default model
+// instead of it. A model made from a recipe counts only when Groundstop runs
+// it: something else answering at its port is not that model.
+func Serving(list []provider.Provider, running func(string) bool) func(string) bool {
+	return func(name string) bool {
+		if running(name) {
+			return true
+		}
+		p, ok := provider.Find(list, name)
+		if !ok || p.Remote || p.Startable() || p.Recipe != "" || p.BaseURL == "" {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		return answers(ctx, p.BaseURL)
+	}
+}
+
+// answers asks a model server whether it is ready. A variable, for tests.
+var answers = modelrunner.Answers
+
 // ChooseProvider picks the provider of a sandbox as its supervisor does, for
 // the calls the daemon makes to the sandbox's own model (SPEC 8.1).
 func ChooseProvider(list []provider.Provider, name string, running func(string) bool) (*provider.Provider, string) {
@@ -465,7 +498,8 @@ func ChooseProvider(list []provider.Provider, name string, running func(string) 
 
 // chooseProvider picks the provider of a sandbox: the one its sandbox file
 // names; else the only local provider; else, of several, the only one whose
-// model server Groundstop runs, so that starting a model is choosing it.
+// model server runs (running, which Serving makes: one Groundstop runs, or
+// one the user runs), so that starting a model is choosing it.
 // When none fits it returns nil and the reason.
 func chooseProvider(list []provider.Provider, name string, running func(string) bool) (*provider.Provider, string) {
 	if name != "" {

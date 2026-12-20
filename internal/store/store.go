@@ -101,6 +101,11 @@ type State struct {
 	// goes once, on the first boot: a sandbox started again does not get
 	// it a second time.
 	TaskSent bool `json:"task_sent,omitempty"`
+	// Provider is the model provider the sandbox's model calls go to, as
+	// its supervisor chose it at the last boot (SPEC 8). ModelProblem says
+	// why there is none.
+	Provider     string `json:"provider,omitempty"`
+	ModelProblem string `json:"model_problem,omitempty"`
 }
 
 // Now formats the current time the way every Groundstop record does.

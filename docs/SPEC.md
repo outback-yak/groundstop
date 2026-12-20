@@ -726,11 +726,18 @@ Further rules:
   listing providers sends nothing off the computer.
 - `groundstop provider add` and `rm` change that provider's table in `config.toml` and leave
   every other line of the file as the user wrote it.
+- A provider the user chooses when starting a sandbox (`provider` in the API) takes the place of
+  the sandbox file's `model.provider`, and needs no acceptance: it is the user's own choice, and
+  only a local provider can be chosen.
 - A sandbox file that names no provider uses, in this order: the only local provider; the one
   local provider whose server runs; the host default, `default` in the `[models]` table of
   `config.toml` (for example `default = "qwen4s"`), when none or several run. A default that is
   not running is used all the same: the sandbox reaches it once it has started. Without a
-  default, none or several running is an error that says which to start or name.
+  default, none or several running is an error that says which to start or name. A server
+  "runs" when Groundstop runs it, or when it is a local server that Groundstop cannot start (no
+  command, no recipe: Ollama or LM Studio run by the user) and it answers. Such a server is never
+  started by Groundstop, so without this it could never be chosen. The provider chosen, or why
+  there is none, is recorded with the sandbox at each boot (`provider` and `model_problem`).
   `groundstop provider start` with no name starts the default, and the provider list marks it.
 - Secrets are read on the host when a call is made. They MUST NOT appear in the guest, in the
   sandbox file, in events or in logs.

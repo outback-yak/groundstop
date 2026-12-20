@@ -13,7 +13,7 @@ code disagree, one of them has a bug.
 | Route | Does |
 |---|---|
 | `GET /v1/sandboxes` | `{"sandboxes": [Sandbox]}`, oldest first. `?project=<path>` lists one project's, most recently active first. |
-| `POST /v1/sandboxes` | Start one. Body `{"path", "task"?, "until"?, "accept"?, "allow_tags"?, "driver"?, "thinking"?, "approval_mode"?, "network"?}`, or `{"scratch": true, …}` instead of `path`: a new, empty folder in the state directory (`scratch/`), named after the task's first words, is the project; it stays when the sandbox is removed, and is then listed by the doctor. `network` is `{"mode"?, "allow"?: [host], "registries"?: bool}`, the network policy the user chose: the sandbox starts with it, it takes the place of the sandbox file's network section (a field left out is the sealed default, not the file's value), and it needs no acceptance (SPEC 4.1). 201 `Sandbox`. 409 `acceptance_required` carries `acceptance: {file, hash, fields: [{field, value, why}]}`. |
+| `POST /v1/sandboxes` | Start one. Body `{"path", "task"?, "until"?, "accept"?, "allow_tags"?, "driver"?, "thinking"?, "approval_mode"?, "network"?, "provider"?}`, or `{"scratch": true, …}` instead of `path`: a new, empty folder in the state directory (`scratch/`), named after the task's first words, is the project; it stays when the sandbox is removed, and is then listed by the doctor. `network` is `{"mode"?, "allow"?: [host], "registries"?: bool}`, the network policy the user chose: the sandbox starts with it, it takes the place of the sandbox file's network section (a field left out is the sealed default, not the file's value), and it needs no acceptance (SPEC 4.1). `provider` names the local model provider the user chose: it takes the place of the sandbox file's `model.provider` and needs no acceptance either; 400 `bad_request` for a provider this computer does not have or a remote one. 201 `Sandbox`. 409 `acceptance_required` carries `acceptance: {file, hash, fields: [{field, value, why}]}`. |
 | `GET /v1/sandboxes/{id}` | One `Sandbox`, with `file`, `accepted_hash`, `spec`, `guest_input`. |
 | `DELETE /v1/sandboxes/{id}` | Remove a stopped sandbox. 409 `sandbox_running`. |
 | `POST /v1/sandboxes/{id}/stop`, `/start` | Stop, and start again. `Sandbox`. |
@@ -38,6 +38,9 @@ usage             {input_tokens, output_tokens, cached_tokens, context_tokens, c
                    output_per_second?, reasoning_per_second?, prompt_per_second?}   # the agent's claim
 network           {mode, allow: [host], registries, reached, blocked, model_calls}
 changes           {n, collected?, pending, held, conflicts, applied}
+provider          "…"                              # the model provider its calls go to (SPEC 8): the one it
+                                                   # was started with, or the one chosen at its last boot
+model_problem     "…"                              # why it has no provider, when it has none
 ```
 
 `state_source: "agent"` means the state is what the agent says about itself, and an interface shows
@@ -258,7 +261,7 @@ name. Every command accepts `--json` and prints the route's answer with it.
 
 | Command | Route |
 |---|---|
-| `run [path] [--task "…"] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask]` | `POST sandboxes` |
+| `run [path] [--task "…"] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask] [--model provider]` | `POST sandboxes` |
 | `rename <sandbox> "name"` | `POST name` |
 | `send <sandbox> "message" [--image file]… [--no-wait]` | `POST messages` |
 | `chat <sandbox>` | `POST messages`, and `GET live` to print the answer as it is written |

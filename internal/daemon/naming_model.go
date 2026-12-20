@@ -124,7 +124,7 @@ func (d *Daemon) namingProvider(spec *sandboxfile.File) (*provider.Provider, str
 	if err != nil {
 		return nil, err.Error()
 	}
-	p, why := supervisor.ChooseProvider(list, spec.Model.Provider, d.models.Running)
+	p, why := supervisor.ChooseProvider(list, spec.Model.Provider, supervisor.Serving(list, d.models.Running))
 	switch {
 	case p == nil:
 		return nil, why

@@ -62,6 +62,7 @@ func (d *Daemon) inspect(id string, detail bool) (api.Sandbox, error) {
 	if err == nil {
 		sb.NetworkMode = spec.Network.Mode
 		sb.Project = spec.Workspace.Source
+		sb.Provider = spec.Model.Provider
 	} else {
 		spec = nil
 	}
@@ -98,6 +99,9 @@ func fill(sb *api.Sandbox, st store.State) {
 	sb.Machine, sb.LastSeq = st.Machine, st.LastSeq
 	sb.Thinking, sb.ApprovalMode, sb.Approvals, sb.AutoCompaction = st.Thinking, st.ApprovalMode, st.Approvals, st.AutoCompaction
 	sb.Activity, sb.Usage, sb.Network, sb.Changes = st.Activity, st.Usage, st.Net, st.Changes
+	if st.Provider != "" || st.ModelProblem != "" {
+		sb.Provider, sb.ModelProblem = st.Provider, st.ModelProblem
+	}
 	if st.Changes != nil {
 		sb.PendingChanges = st.Changes.Pending
 	}

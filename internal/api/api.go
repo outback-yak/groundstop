@@ -57,6 +57,11 @@ type CreateRequest struct {
 	// level, and "auto" or "ask". Empty means medium and auto.
 	Thinking     string `json:"thinking,omitempty"`
 	ApprovalMode string `json:"approval_mode,omitempty"`
+	// Provider is the model provider the user chose for this sandbox, a
+	// local one by name. It takes the place of the sandbox file's
+	// model.provider and needs no acceptance; empty leaves the file's, or
+	// the host's choice (SPEC 8).
+	Provider string `json:"provider,omitempty"`
 	// Network is the network policy the user chose for this sandbox. It
 	// takes the place of the sandbox file's network section, of which
 	// nothing is used: a field left out here is the sealed default, not
@@ -111,6 +116,11 @@ type Sandbox struct {
 	Usage          *store.Usage         `json:"usage,omitempty"`
 	Network        *store.NetStatus     `json:"network,omitempty"`
 	Changes        *store.ChangesStatus `json:"changes,omitempty"`
+	// Provider is the model provider the sandbox's model calls go to: the
+	// one its sandbox file or its start named, or the one chosen for it at
+	// its last boot (SPEC 8). ModelProblem says why it has none.
+	Provider     string `json:"provider,omitempty"`
+	ModelProblem string `json:"model_problem,omitempty"`
 
 	// The fields below are filled in for one sandbox in detail.
 	File         string            `json:"file,omitempty"`
