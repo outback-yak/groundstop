@@ -80,8 +80,12 @@ struct SandboxView: View {
             ConversationView(sandbox: sb, session: session, query: $query, matchIndex: $matchIndex, searching: $searching, reviewing: $reviewing)
                 // Warnings sit over the top of the conversation, which scrolls under them.
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if !warnings.isEmpty {
-                        VStack(spacing: 6) { ForEach(warnings, id: \.self) { Banner($0, compact: true) } }
+                    if !warnings.isEmpty || sb.onHost {
+                        VStack(spacing: 6) {
+                            // Always first, and never scrolled away: it is not a sandbox.
+                            if sb.onHost { HostBanner(sandbox: sb) }
+                            ForEach(warnings, id: \.self) { Banner($0, compact: true) }
+                        }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
                             .background(.bar)
@@ -122,7 +126,7 @@ struct SandboxView: View {
                     }
                 }
             }
-            .help("\(Words.net(sb.mode).short) \(sb.network?.blocked ?? 0) blocked at the seal.")
+            .help(sb.onHost ? Words.net(sb.mode).short + " " + HostWords.mark + "." : "\(Words.net(sb.mode).short) \(sb.network?.blocked ?? 0) blocked at the seal.")
 
             if sb.pending > 0 || (sb.changes?.held ?? 0) > 0 || (sb.changes?.conflicts ?? 0) > 0 {
                 Button {
@@ -154,7 +158,10 @@ struct SandboxView: View {
         ToolbarItemGroup {
             Menu {
                 Button("Stop the Turn") { Task { await model.abort(sb) } }.disabled(sb.state != "working")
-                Button("Collect Changes Now") { Task { await model.collect(sb) } }.disabled(!sb.isRunning)
+                // On this computer the agent works in the folder itself: nothing to collect.
+                if !sb.onHost {
+                    Button("Collect Changes Now") { Task { await model.collect(sb) } }.disabled(!sb.isRunning)
+                }
                 Button("Copy the Sandbox ID") { Clipboard.copy(sb.id) }
                 Button("Rename…") { renaming = true }
                 Button("Open in the Web App") { Task { await model.openWebApp(sandbox: sb.id) } }
@@ -724,7 +731,9 @@ private struct TailView: View {
             VStack(spacing: 10) {
                 SealGlyph(mode: sandbox.mode, state: "idle", size: 44)
                 Text("\(sandbox.name) is ready").font(.title2.weight(.semibold))
-                Text("It can reach \(Words.net(sandbox.mode).short.prefix(1).lowercased() + Words.net(sandbox.mode).short.dropFirst()) Every request outside the model is logged. Say what it should do below.")
+                Text(sandbox.onHost
+                    ? "It runs on this computer, not in a sandbox, with your rights. It works in its folder itself: what it changes lands there at once, and nothing it does is logged or held for review. Say what it should do below."
+                    : "It can reach \(Words.net(sandbox.mode).short.prefix(1).lowercased() + Words.net(sandbox.mode).short.dropFirst()) Every request outside the model is logged. Say what it should do below.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
@@ -791,6 +800,7 @@ struct MessageComposer: View {
         @Bindable var session = session
         let working = sandbox.state == "working"
         let empty = session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && session.attachments.isEmpty
+        VStack(alignment: .leading, spacing: 4) {
         VStack(alignment: .leading, spacing: 8) {
             AttachmentTray(attachments: $session.attachments, note: "sent with the message")
             ComposerField(
@@ -811,8 +821,6 @@ struct MessageComposer: View {
                 }
                 .buttonStyle(.plain)
                 .help("Attach images (or paste, or drop them here)")
-                SandboxModelBadge(sandbox: sandbox)
-                ThinkingMenu(level: sandbox.thinking ?? "medium") { level in Task { await model.setThinking(sandbox, level) } }
                 ApprovalsMenu(mode: sandbox.approval_mode ?? "auto") { mode in Task { await model.setApprovals(sandbox, mode) } }
                 Text(hint(working)).font(.caption).foregroundStyle(.tertiary).lineLimit(1).padding(.leading, 6)
                 Spacer()
@@ -847,8 +855,18 @@ struct MessageComposer: View {
         .padding(12)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+            // Under the box, out of the way of the text: the model it talks to and
+            // how hard it thinks, each a menu.
+            HStack(spacing: 2) {
+                SandboxModelBadge(sandbox: sandbox)
+                ThinkingMenu(level: sandbox.thinking ?? "medium", showsLabel: true) { level in Task { await model.setThinking(sandbox, level) } }
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 4)
+        }
         .padding(.horizontal, 20)
-        .padding(.bottom, 14)
+        .padding(.bottom, 8)
         .padding(.top, 6)
         .frame(maxWidth: 940)
     }
@@ -898,8 +916,10 @@ struct OffCard: View {
                 .font(.title2)
                 .foregroundStyle(sandbox.state == "failed" ? Theme.crit : .secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(sandbox.state == "failed" ? "This sandbox failed" : "This sandbox is stopped").font(.headline)
-                Text(verbatim: sandbox.state == "failed" ? (sandbox.error ?? "") : "Start it to keep talking. Its disk, its conversation and any changes waiting are kept until you remove it.")
+                Text(sandbox.state == "failed" ? "This sandbox failed" : sandbox.onHost ? "This agent is stopped" : "This sandbox is stopped").font(.headline)
+                Text(verbatim: sandbox.state == "failed" ? (sandbox.error ?? "")
+                    : sandbox.onHost ? "Start it to keep talking. It runs on this computer, not in a sandbox, so you are asked to confirm first, every time."
+                    : "Start it to keep talking. Its disk, its conversation and any changes waiting are kept until you remove it.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)

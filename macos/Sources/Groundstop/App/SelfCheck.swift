@@ -350,6 +350,53 @@ enum SelfCheck {
             _ = try await client.setHostSettings(naming: before)
             return "\(before) → \(changed) → \(before)"
         }
+        await step("agent on this computer") {
+            // Only where the user turned them on already: the exercise never
+            // does. It starts the agent on this Mac, in a folder of its own.
+            guard let status = try await client.hostSettings().host_agents_status else { return "skipped: the daemon is older than them" }
+            guard status.isReady else {
+                return status.isAllowed ? "skipped: allowed, not ready: \(status.problem ?? "")" : "skipped: off (turn them on to check them)"
+            }
+            let dir = NSTemporaryDirectory() + "groundstop-exercise-host-\(UUID().uuidString.prefix(8))"
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(atPath: dir) }
+            var new = DaemonClient.NewSandbox()
+            new.path = dir
+            new.driver = "host"
+            new.network = ["mode": "open"] // the client must leave it out: the daemon refuses one
+            func asked(_ work: () async throws -> Sandbox) async throws -> HostConfirmation {
+                do {
+                    let sb = try await work()
+                    _ = try? await client.stop(sb.id)
+                    throw CLI.Failure.failed("started without the user's confirmation")
+                } catch let e as DaemonError where e.code == "host_confirmation_required" {
+                    guard let h = e.host, !(h.token ?? "").isEmpty else { throw CLI.Failure.failed("asked, but sent nothing to confirm") }
+                    return h
+                }
+            }
+            let first = try await asked { try await client.createSandbox(new) }
+            new.confirmHost = "not-the-token"
+            _ = try await asked { try await client.createSandbox(new) }
+            new.confirmHost = first.token
+            let made = try await client.createSandbox(new)
+            defer { Task { _ = try? await client.stop(made.id); try? await client.remove(made.id) } }
+            guard made.onHost, made.mode == "unrestricted" else { throw CLI.Failure.failed("made as driver=\(made.driver ?? "") mode=\(made.mode)") }
+            _ = try await wait(made.id) { $0.machine != "starting" && $0.state != "starting" }
+            _ = try await client.stop(made.id)
+            let again = try await asked { try await client.start(made.id) }
+            guard again.sandbox == made.id else { throw CLI.Failure.failed("the start's confirmation names \(again.sandbox ?? "no sandbox")") }
+            let started = try await client.start(made.id, confirmHost: again.token)
+            let seal: String
+            do {
+                _ = try await client.setNetwork(made.id, mode: "sealed")
+                throw CLI.Failure.failed("the daemon changed the seal of an agent on this computer")
+            } catch let e as DaemonError {
+                seal = "refused (\(e.code))"
+            }
+            _ = try await client.stop(made.id)
+            try await client.remove(made.id)
+            return "asked for \(Paths.tilde(first.folder ?? "")); a wrong token asked again; made \(made.id) \(made.mode), started again after asking: \(started.state); seal change \(seal); removed"
+        }
         await step("doctor, onboarding, models") {
             let d = try await client.doctor()
             let o = try await client.onboarding()

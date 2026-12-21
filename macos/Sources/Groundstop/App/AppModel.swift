@@ -52,11 +52,18 @@ final class AppModel {
     private(set) var client: DaemonClient
 
     var route: Route = .overview
+    /// Models: what is on this Mac, or the catalog to discover more.
+    var modelsTab: ModelsTab = .installed
+    /// The catalog entry whose details are open.
+    var catalogDetail: String?
     var showGuide = false
     /// The step the guide opens at, when something asks for one.
     var guideStart: Int?
     /// A sandbox whose changes should be opened for review when it is shown.
     var reviewRequest: String?
+    /// A seal the start screen should take up when it is shown ("host" only
+    /// where agents on this computer are allowed and can run).
+    var sealRequest: String?
     /// Raised to have the Settings window opened by a view that can.
     var settingsRequest = 0
     var showShortcuts = false
@@ -335,6 +342,9 @@ final class AppModel {
 
     var needsYou: [Sandbox] { sandboxes.filter(\.needsYou) }
     var canStartSandboxes: Bool { !(version?.driver ?? "x").isEmpty }
+    /// Agents on this computer: the setting and whether this Mac can run one.
+    /// Nil from a daemon older than them, which offers nothing of it.
+    var hostAgents: HostAgents? { version?.host_agents ?? hostSettings?.host_agents_status }
     var stateDir: String { overview?.daemon?.state_dir ?? Paths.stateDir }
 
     func session(for id: String) -> SandboxSession {
@@ -409,22 +419,51 @@ final class AppModel {
         if sb.state == "working" {
             guard await confirm(
                 "Stop \(sb.name)?",
-                "The agent is in the middle of a turn. Its changes are collected as it stops, and the conversation stays here.",
-                button: "Stop the sandbox") else { return }
+                sb.onHost
+                    ? "The agent is in the middle of a turn. What it changed is already in its folder, and the conversation stays here."
+                    : "The agent is in the middle of a turn. Its changes are collected as it stops, and the conversation stays here.",
+                button: sb.onHost ? "Stop the agent" : "Stop the sandbox") else { return }
         }
         await act("sb-" + sb.id) { _ = try await client.stop(sb.id) }
         await refresh()
     }
 
+    /// Starts a stopped sandbox. One whose agent runs on this computer asks the
+    /// user first, naming the folder, at every start: the daemon answers the
+    /// first try with what to confirm, and the confirmed token goes with the
+    /// second try only.
     func startSandbox(_ sb: Sandbox) async {
-        await act("sb-" + sb.id) { _ = try await client.start(sb.id) }
+        var asked: HostConfirmation?
+        let ok = await act("sb-" + sb.id) {
+            do {
+                _ = try await client.start(sb.id)
+            } catch let e as DaemonError where e.code == "host_confirmation_required" && e.host != nil {
+                asked = e.host
+            }
+        }
+        if ok, let asked, await confirmHost(asked) {
+            await act("sb-" + sb.id) { _ = try await client.start(sb.id, confirmHost: asked.token) }
+        }
         await refresh()
+    }
+
+    /// The question asked before an agent runs on this computer, new or started
+    /// again: the daemon's warning and the folder. Nothing of the answer is kept.
+    func confirmHost(_ h: HostConfirmation) async -> Bool {
+        let folder = (h.folder ?? "").isEmpty ? "a new, empty folder" : Paths.tilde(h.folder ?? "")
+        let warning = (h.warning ?? "").isEmpty ? HostWords.warning : (h.warning ?? "")
+        return await confirm(
+            "Run this agent on this computer?",
+            warning + "\n\nIt works in " + folder + ".",
+            button: "Run on this computer", destructive: true)
     }
 
     func removeSandbox(_ sb: Sandbox) async {
         guard await confirm(
             "Remove \(sb.name)?",
-            "Its disk, its event log and any changes not applied to the project folder are deleted for good.",
+            sb.onHost
+                ? "Its conversation and event log are deleted for good. The folder it worked in is not touched: what the agent changed there stays."
+                : "Its disk, its event log and any changes not applied to the project folder are deleted for good.",
             button: "Remove", destructive: true) else { return }
         let ok = await act("sb-" + sb.id) { try await client.remove(sb.id) }
         if ok {
@@ -483,6 +522,11 @@ final class AppModel {
 
     /// Changes what a sandbox can reach, asking first before it is opened wider.
     func setNetwork(_ sb: Sandbox, mode: String? = nil, allow: [String]? = nil, registries: Bool? = nil) async {
+        // An agent on this computer has no seal to change; the daemon refuses.
+        if sb.onHost {
+            toast("This agent runs on this computer, not in a sandbox: there is no seal to change.", error: true)
+            return
+        }
         if mode == "open", sb.mode != "open" {
             guard await confirm(
                 "Open the seal?",
@@ -645,6 +689,28 @@ final class AppModel {
             let s = try await client.webSignin(sandbox: sandbox)
             guard let text = s.url, let url = URL(string: text) else { throw CLI.Failure.failed("The web app gave no address.") }
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// Reads the host's settings again, and with them whether agents on this
+    /// computer are allowed and can run: Settings and the start screen ask on
+    /// opening rather than wait for the next reading of the version.
+    func loadHostSettings() async {
+        guard let s = try? await client.hostSettings() else { return }
+        hostSettings = s
+        if let status = s.host_agents_status { version?.host_agents = status }
+    }
+
+    /// Turns agents on this computer on or off. The caller has shown the
+    /// daemon's warning before it turns them on.
+    func setHostAgents(_ on: Bool) async {
+        await act("host-agents") {
+            let s = try await client.setHostSettings(hostAgents: on)
+            hostSettings = s
+            if let status = s.host_agents_status { version?.host_agents = status }
+            toast(on
+                ? "Agents on this computer are allowed. Each still asks you, naming its folder, every time it starts."
+                : "Agents on this computer are off. New sandboxes no longer offer it.")
         }
     }
 

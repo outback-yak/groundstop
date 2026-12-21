@@ -509,11 +509,21 @@ struct ThinkingMenu: View {
     /// The level in use; empty where the default is a choice of its own.
     var level: String
     var offersDefault = false
+    /// The level's name beside the glyph, where there is room for it.
+    var showsLabel = false
     var pick: (String) -> Void
 
     var body: some View {
         IconMenu(help: "Thinking: " + (level.isEmpty ? "the default" : Words.thinking(level).label) + ". How hard the model thinks before it acts.") {
-            ThinkingGlyph(level: level)
+            HStack(spacing: 6) {
+                ThinkingGlyph(level: level)
+                if showsLabel {
+                    Text(level.isEmpty ? "Default" : Words.thinking(level).label)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                }
+            }
+            .fixedSize()
         } content: {
             MenuHeading(offersDefault ? "Thinking at the start" : "Thinking")
             if offersDefault {

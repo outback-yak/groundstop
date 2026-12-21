@@ -6,6 +6,8 @@ struct DaemonError: Error, LocalizedError {
     var code: String
     var message: String
     var acceptance: Acceptance?
+    /// With host_confirmation_required: what the user confirms, and the token.
+    var host: HostConfirmation?
 
     var errorDescription: String? {
         message.isEmpty ? "The daemon answered \(status)." : message.prefix(1).uppercased() + message.dropFirst()
@@ -13,7 +15,7 @@ struct DaemonError: Error, LocalizedError {
 
     static func from(status: Int, body: Data) -> DaemonError {
         if let parsed = try? JSONDecoder().decode(APIErrorBody.self, from: body), let e = parsed.error {
-            return DaemonError(status: status, code: e.code ?? "", message: e.message ?? "", acceptance: e.acceptance)
+            return DaemonError(status: status, code: e.code ?? "", message: e.message ?? "", acceptance: e.acceptance, host: e.host)
         }
         let text = String(decoding: body.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return DaemonError(status: status, code: "http_\(status)", message: text)
@@ -86,7 +88,18 @@ struct DaemonClient: Sendable {
     func hostSettings() async throws -> HostSettings { try await get("/v1/host/settings") }
 
     func setHostSettings(naming: String) async throws -> HostSettings {
-        try decode(try await call("PUT", "/v1/host/settings", json: ["naming": naming]))
+        try await putHostSettings(["naming": naming])
+    }
+
+    /// Agents on this computer, on or off. Only the user's own choice, after
+    /// the warning, ever sends true.
+    func setHostSettings(hostAgents: Bool) async throws -> HostSettings {
+        try await putHostSettings(["host_agents": hostAgents])
+    }
+
+    /// A PUT changes only the settings it names; the rest stay as they are.
+    private func putHostSettings(_ body: [String: Any]) async throws -> HostSettings {
+        try decode(try await call("PUT", "/v1/host/settings", json: body))
     }
 
     func webSignin(sandbox: String? = nil) async throws -> Signin {
@@ -109,6 +122,13 @@ struct DaemonClient: Sendable {
         var allowTags = false
         /// A local model provider by name; nil for the daemon's choice.
         var provider: String?
+        /// "host" runs the agent on this computer, not in a sandbox; nil for
+        /// the daemon's own driver.
+        var driver: String?
+        /// The token of a host_confirmation_required answer the user confirmed.
+        var confirmHost: String?
+
+        var onHost: Bool { driver == "host" }
     }
 
     func createSandbox(_ new: NewSandbox) async throws -> Sandbox {
@@ -118,15 +138,24 @@ struct DaemonClient: Sendable {
         if let u = new.until, !u.isEmpty { body["until"] = u }
         if let t = new.thinking, !t.isEmpty { body["thinking"] = t }
         if let a = new.approvalMode, !a.isEmpty { body["approval_mode"] = a }
-        if let n = new.network { body["network"] = n }
+        // An agent on this computer has no network policy: the daemon refuses one.
+        if let n = new.network, !new.onHost { body["network"] = n }
         if let a = new.accept, !a.isEmpty { body["accept"] = a }
         if new.allowTags { body["allow_tags"] = true }
         if let p = new.provider, !p.isEmpty { body["provider"] = p }
+        if let d = new.driver, !d.isEmpty { body["driver"] = d }
+        if let c = new.confirmHost, !c.isEmpty { body["confirm_host"] = c }
         return try await post("/v1/sandboxes", body, timeout: 120)
     }
 
     func stop(_ id: String) async throws -> Sandbox { try await post(sb(id, "/stop"), timeout: 120) }
-    func start(_ id: String) async throws -> Sandbox { try await post(sb(id, "/start"), timeout: 120) }
+
+    /// Starts a stopped sandbox. One whose agent runs on this computer needs the
+    /// token of the confirmation the user gave for this start.
+    func start(_ id: String, confirmHost: String? = nil) async throws -> Sandbox {
+        guard let c = confirmHost, !c.isEmpty else { return try await post(sb(id, "/start"), timeout: 120) }
+        return try await post(sb(id, "/start"), ["confirm_host": c], timeout: 120)
+    }
     func remove(_ id: String) async throws { _ = try await call("DELETE", sb(id), timeout: 120) }
     func rename(_ id: String, to name: String) async throws -> Sandbox { try await post(sb(id, "/name"), ["name": name]) }
 

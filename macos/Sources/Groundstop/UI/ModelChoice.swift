@@ -129,10 +129,14 @@ struct ModelLabel: View {
         .fixedSize()
     }
 
-    /// A long model name, cut in the middle so both ends stay.
-    static func short(_ s: String) -> String {
-        guard s.count > 34 else { return s }
-        return String(s.prefix(22)) + "…" + String(s.suffix(10))
+    /// A model name cut to its first ten characters, so that a composer keeps
+    /// its shape in a narrow window. The whole name is in the menu's help and
+    /// in the menu itself.
+    static func short(_ s: String, limit: Int = 10) -> String {
+        guard s.count > limit + 1 else { return s }
+        var head = String(s.prefix(limit))
+        while let last = head.last, " -·._,".contains(last) { head.removeLast() }
+        return head + "…"
     }
 }
 

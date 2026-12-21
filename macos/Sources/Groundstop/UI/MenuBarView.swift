@@ -97,6 +97,7 @@ struct MenuBarView: View {
                             HStack(spacing: 7) {
                                 SealGlyph(mode: sb.mode, state: "waiting", size: 13)
                                 Text(sb.name).lineLimit(1).fontWeight(.medium)
+                                if sb.onHost { HostMark(size: 10) }
                                 Spacer()
                             }
                             .contentShape(Rectangle())
@@ -137,6 +138,7 @@ struct MenuBarView: View {
                     HStack(spacing: 7) {
                         SealGlyph(mode: sb.mode, state: sb.state, size: 13)
                         Text(sb.name).lineLimit(1)
+                        if sb.onHost { HostMark(size: 10) }
                         Spacer()
                         Text(verbatim: sb.state == "working" ? (sb.activity ?? "working") : sb.state).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         if let e = model.memory.entries.first(where: { $0.id == "sb-" + sb.id }) {

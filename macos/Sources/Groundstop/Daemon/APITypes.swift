@@ -13,6 +13,31 @@ struct Version: Codable, Hashable {
     var driver: String?
     var isolation: String?
     var warnings: [String]?
+    /// Whether a sandbox may run its agent on this computer itself; absent
+    /// from a daemon older than that, which offers nothing of it.
+    var host_agents: HostAgents?
+}
+
+/// Agents on this computer (SPEC 14.1): the user's setting, whether this Mac
+/// has what such an agent needs, and the warning shown before either.
+struct HostAgents: Codable, Hashable {
+    var allowed: Bool?
+    var ready: Bool?
+    var problem: String?
+    var warning: String?
+
+    var isAllowed: Bool { allowed ?? false }
+    var isReady: Bool { isAllowed && (ready ?? false) }
+}
+
+/// What the user confirms before an agent starts on this computer: the
+/// folder ("" for a new, empty one), the warning, and the token the retried
+/// request carries. Asked at every start and never kept.
+struct HostConfirmation: Codable, Hashable {
+    var folder: String?
+    var warning: String?
+    var token: String?
+    var sandbox: String?
 }
 
 struct Approval: Codable, Hashable, Identifiable {
@@ -95,7 +120,11 @@ struct Sandbox: Codable, Hashable, Identifiable {
     var spec: JSONValue?
 
     var isRunning: Bool { machine == "running" }
-    var mode: String { network?.mode ?? network_mode ?? "sealed" }
+    /// An agent on this computer is never sealed, whatever its status says: a
+    /// daemon has been seen to store a seal for a stopped one.
+    var mode: String { onHost ? "unrestricted" : (network?.mode ?? network_mode ?? "sealed") }
+    /// An agent on this computer, not in a sandbox: no seal, no copy, no review.
+    var onHost: Bool { driver == "host" }
     var asks: [Approval] { approvals ?? [] }
     var needsYou: Bool { isRunning && (state == "waiting" || !asks.isEmpty) }
     var pending: Int { changes?.pending ?? pending_changes ?? 0 }
@@ -159,6 +188,7 @@ struct APIErrorBody: Codable {
         var code: String?
         var message: String?
         var acceptance: Acceptance?
+        var host: HostConfirmation?
     }
     var error: Inner?
 }
@@ -603,6 +633,9 @@ struct Onboarding: Codable {
 
 struct HostSettings: Codable, Hashable {
     var naming: String?
+    /// The [host_agents] setting, and what it means on this Mac now.
+    var host_agents: Bool?
+    var host_agents_status: HostAgents?
 }
 
 struct Signin: Codable {

@@ -78,7 +78,9 @@ struct Sidebar: View {
         List(selection: Binding<Route?>(get: { model.route }, set: { if let r = $0 { model.route = r } })) {
             Section {
                 Label("Overview", systemImage: "square.grid.2x2").tag(Route.overview)
-                Label("Models", systemImage: "cpu").tag(Route.models)
+                SidebarModelsRow().tag(Route.models)
+                SidebarMemoryRow().tag(Route.resources)
+                SidebarStorageRow().tag(Route.storage)
                 Label("New sandbox", systemImage: "plus.circle").tag(Route.newSandbox)
             }
             ForEach(SandboxGroup.allCases) { group in
@@ -105,10 +107,6 @@ struct Sidebar: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
             }
-            Section("This Mac") {
-                Label("Memory", systemImage: "memorychip").tag(Route.resources)
-                Label("Storage", systemImage: "internaldrive").tag(Route.storage)
-            }
         }
         .modifier(SidebarStyle(plain: plain))
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarDock() }
@@ -122,6 +120,106 @@ struct Sidebar: View {
                 .help("New sandbox (⌘N)")
             }
         }
+    }
+}
+
+/// A row of the sidebar with a reading beside its name and, under it, a thin
+/// gauge: Memory and Storage are watched, not only visited.
+private struct SidebarGaugeRow: View {
+    var title: String
+    var icon: String
+    var value: String
+    var fraction: Double?
+    var tone: Tone = .accent
+    var help: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(title)
+                        Spacer(minLength: 4)
+                        Text(value).font(.caption).monospacedDigit().foregroundStyle(tone == .accent ? AnyShapeStyle(.secondary) : AnyShapeStyle(tone.color))
+                    }
+                    if let fraction {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.primary.opacity(0.1))
+                                Capsule().fill(tone.color.gradient).frame(width: max(3, geo.size.width * min(1, max(0, fraction))))
+                            }
+                        }
+                        .frame(height: 3.5)
+                    }
+                }
+            } icon: {
+                Image(systemName: icon)
+            }
+        }
+        .padding(.vertical, 1)
+        .help(help)
+    }
+}
+
+/// Models, with the one that runs.
+private struct SidebarModelsRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let running = (model.modelList?.models ?? []).filter { $0.provider.isUp || $0.provider.state == "starting" }
+        Label {
+            HStack(spacing: 6) {
+                Text("Models")
+                Spacer(minLength: 4)
+                if let m = running.first {
+                    HStack(spacing: 4) {
+                        Circle().fill(m.provider.isUp ? Theme.good : Theme.warn).frame(width: 6, height: 6)
+                        Text(verbatim: running.count > 1 ? "\(running.count) running" : m.id)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        } icon: {
+            Image(systemName: "cpu")
+        }
+    }
+}
+
+/// Memory: what is in use of the Mac's, as the Memory screen counts it.
+private struct SidebarMemoryRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let sys = model.memory.system
+        let total = Double(sys.total)
+        let used = total - Double(sys.free)
+        let fraction = total > 0 ? used / total : nil
+        let tone: Tone = sys.pressure >= 4 ? .crit : sys.pressure >= 2 ? .warn : .accent
+        SidebarGaugeRow(
+            title: "Memory", icon: "memorychip",
+            value: total > 0 ? "\(Fmt.memNumber(used)) / \(Fmt.mem(total))" : "",
+            fraction: fraction, tone: tone,
+            help: total > 0 ? "\(Fmt.mem(used)) of this Mac's \(Fmt.mem(total)) in use" + (sys.pressure >= 2 ? ", and macOS reports memory pressure" : "") : "This Mac's memory"
+        )
+    }
+}
+
+/// Storage: the disk's free space, and Groundstop's share when measured.
+private struct SidebarStorageRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let host = model.overview?.host
+        let free = Double(host?.disk_free_bytes ?? Int(model.disk?.diskFree ?? 0))
+        let total = Double(host?.disk_total_bytes ?? Int(model.disk?.diskTotal ?? 0))
+        let fraction = total > 0 ? (total - free) / total : nil
+        let tone: Tone = total > 0 && free < 20e9 ? .crit : total > 0 && free < 60e9 ? .warn : .accent
+        SidebarGaugeRow(
+            title: "Storage", icon: "internaldrive",
+            value: total > 0 ? "\(Fmt.bytes(free)) free" : "",
+            fraction: fraction, tone: tone,
+            help: total > 0 ? "\(Fmt.bytes(free)) free of \(Fmt.bytes(total))" + (model.disk.map { "; Groundstop's files take \(Fmt.bytes($0.total))" } ?? "") : "Where Groundstop's files are"
+        )
     }
 }
 
@@ -145,7 +243,10 @@ struct SandboxRow: View {
         HStack(spacing: 8) {
             SealGlyph(mode: sandbox.mode, state: sandbox.isRunning ? sandbox.state : (sandbox.state == "failed" ? "failed" : "stopped"), size: 15)
             VStack(alignment: .leading, spacing: 1) {
-                Text(sandbox.name).lineLimit(1).fontWeight(unread ? .semibold : .regular)
+                HStack(spacing: 4) {
+                    Text(sandbox.name).lineLimit(1).fontWeight(unread ? .semibold : .regular)
+                    if sandbox.onHost { HostMark(size: 10) }
+                }
                 Text(verbatim: sandbox.doing ?? sandbox.projectName)
                     .font(.caption)
                     .foregroundStyle(sandbox.state == "failed" ? AnyShapeStyle(Theme.crit) : AnyShapeStyle(.secondary))
@@ -159,7 +260,7 @@ struct SandboxRow: View {
                 .monospacedDigit()
         }
         .padding(.vertical, 2)
-        .help("\(sandbox.name)\n\(sandbox.stateText)\n\(sandbox.project ?? "")\nStarted \(Fmt.dateTime(sandbox.created))")
+        .help("\(sandbox.name)\(sandbox.onHost ? "\n" + HostWords.mark : "")\n\(sandbox.stateText)\n\(sandbox.project ?? "")\nStarted \(Fmt.dateTime(sandbox.created))")
     }
 
     private var meta: String {

@@ -21,7 +21,8 @@ open macos/build/Groundstop.app
 | **Overview** | What waits for you (with Approve and Deny); tokens written, by model; what runs right now; this Mac's memory and disk as gauges; network requests, allowed and blocked, in one card; model calls; every sandbox with the latest activity beside it; the doctor's checks. |
 | **New sandbox** | The task, a folder or a new one, images, the seal it starts with, thinking, approvals, a deadline: each an icon that opens a short menu, with a line about every choice. Tasks to begin from. A folder whose sandbox file asks for more than a sealed sandbox shows every field and why before anything starts. |
 | **A sandbox** | The conversation as it is written, the composer, questions that wait, and its details beside it: the seal and the network log, the changes with a review sheet, the agent's settings and usage, and what the sandbox is. |
-| **Models** | Every model: whether it fits this Mac, what it needs and holds, download, start, stop, its files and checksums, its last check, its log. The runtimes. Adding a model of your own, from Hugging Face or a server you run. The Hugging Face token. |
+| **Models** | Two tabs. **On this Mac**: every model, whether it fits, what it needs and holds, download, start, stop, its files and checksums, its last check, its log; the runtimes; adding a model of your own, from Hugging Face or a server you run; the Hugging Face token. **Discover**: the catalog of models the Groundstop team ran on real Macs ([catalog/README.md](../catalog/README.md)), our pick for this Mac, filters, each model against this Mac's memory with how it was checked, and Get, which adds its recipe and downloads it (Try it, after a warning, for a recipe the team has not run yet); the grid ends with a card for bringing your own, from Hugging Face or a server you run. |
+| **Sidebar** | Overview, Models (with the model that runs), Memory and Storage (each with a live reading and a gauge, coloured when memory is under pressure or the disk is short), New sandbox, then the sandboxes. |
 | **Memory** | The Mac's memory cut into models, sandboxes, Groundstop itself and everything else; what still fits; each model and sandbox with what it holds now. |
 | **Storage** | Where Groundstop's files are and what each part takes; deleting a model's files, a stopped sandbox, the speech model, and what earlier runs left behind. |
 | **Setup guide** | Seven steps for a new Mac: what Groundstop is, what this Mac can run, the daemon, a model, dictation, where files are kept, ready. Help › Setup Guide opens it again. |
@@ -82,8 +83,28 @@ Sources/Groundstop/
   not the model of each call. A sandbox's tokens are counted for the model it started with: the
   provider its sandbox file names, else the provider of the first `model.call` in its log (the
   host's call for a name). A sandbox with neither is "Model not recorded" (`TokenLedger`).
+- **Agents on this computer** (SPEC 14.1) are offered only by a daemon that reports
+  `host_agents` and only once the user turns them on in Settings › General, after the daemon's
+  warning. Then the seal menu of a new sandbox has a last item, "On this computer — not a
+  sandbox", for that one sandbox: it sends `driver: "host"` and no network, and asks first by
+  default. Every start, the first and each later one, answers `host_confirmation_required`; the
+  app shows the warning and the folder, and resends with the token only if the user confirms
+  (`AppModel.confirmHost`). The token is kept nowhere. Such a sandbox is marked with a warning
+  sign wherever it is listed, its page has a banner that does not scroll away, its seal is
+  "Unrestricted" and cannot be changed, and it has nothing to review. `--exercise` checks the
+  whole flow when the throwaway daemon has them on; it never turns them on itself.
 - **The yak** is Outback Yak's yak in a pilot's cap, with the sun over the ground line for a
-  badge: `assets/mascot.svg`, of which `Mascot.swift` holds a copy.
+  badge, drawn minimal: one flat colour a part, so that it reads at sidebar size.
+  `assets/mascot.py` draws it and writes both `assets/mascot.svg` and the copy in
+  `Mascot.swift`; change the drawing there, not in either output.
+- **The catalog** is read from the `catalog` release on GitHub (`CatalogStore`), or the address
+  in Settings › Downloads, or `GROUNDSTOP_CATALOG_URL` (a `file://` address works, for checks).
+  The app keeps the last copy in its Application Support folder and carries the copy
+  `scripts/build-app.sh` builds. An entry whose recipe does not match its `recipe_sha256` is
+  dropped. Get writes the recipe to `Application Support/Groundstop/Recipes/<id>.toml` and runs
+  `groundstop model add <file> --yes --pull`; a built-in model the daemon lists is only
+  downloaded. When your recipe of a catalog model differs from the catalog's, the model offers
+  Update, which asks before it replaces your file (`--replace`).
 - **Disk** is measured by walking the state folder, the data folder and the app's own folder,
   counting what files take on disk and a file with several names once.
 
@@ -190,12 +211,14 @@ Groundstop --install-cli-to <dir> install the bundled command under <dir>, as th
 
 ```
 GROUNDSTOP_SNAPSHOT=/tmp/shots \
-GROUNDSTOP_SNAPSHOT_STEPS=overview,models,sandbox:<id>:files,guide:3,settings:dictation,menubar \
+GROUNDSTOP_SNAPSHOT_STEPS=overview,models,discover,catalog:<id>,sandbox:<id>:files,guide:3,settings:dictation,menubar \
 GROUNDSTOP_APPEARANCE=dark  Groundstop
 ```
 
 writes a picture of the app's own windows at each step (`Snapshot.swift` lists the steps). It asks
 the window server for this app's window only, which needs no screen-recording permission.
+`new:host` opens the start screen with "On this computer" chosen, where the daemon offers it;
+an alert the app raises is captured as a window of its own, but a click cannot answer it.
 
 For anything that changes state, use a throwaway daemon, never the one that runs your sandboxes:
 

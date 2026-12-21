@@ -66,6 +66,36 @@ private struct SealTab: View {
     private var registries: Bool { sandbox.network?.registries ?? false }
 
     var body: some View {
+        if sandbox.onHost {
+            hostCard
+        } else {
+            sealCards
+        }
+    }
+
+    /// An agent on this computer: no seal to choose, and no gateway that logs.
+    private var hostCard: some View {
+        let net = Words.net("unrestricted")
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: net.icon + ".fill").foregroundStyle(Theme.warn).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(net.label).fontWeight(.semibold)
+                    Text(net.short).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(10)
+            .background(Theme.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.warn.opacity(0.5)))
+            Text(net.long + " The agent runs on this computer, not in a sandbox, so there is no network log either.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var sealCards: some View {
         let mode = sandbox.mode
         VStack(alignment: .leading, spacing: 8) {
             modeButton("sealed", current: mode)
@@ -311,11 +341,23 @@ private struct FilesTab: View {
     var body: some View {
         let set = session.changes
         let files = set?.files ?? []
-        SectionTitle("Changes waiting")
-        if sandbox.spec?["workspace"]?["apply"]?.string == "auto" || session.detail?.spec?["workspace"]?["apply"]?.string == "auto" {
+        SectionTitle(sandbox.onHost ? "Changes" : "Changes waiting")
+        if !sandbox.onHost, sandbox.spec?["workspace"]?["apply"]?.string == "auto" || session.detail?.spec?["workspace"]?["apply"]?.string == "auto" {
             Banner("This sandbox applies its changes to the project folder by itself as they are collected. Held files and conflicts still wait for you here.", tone: .accent, icon: "info.circle.fill")
         }
-        if (set?.n ?? 0) == 0 || files.isEmpty {
+        if sandbox.onHost {
+            // Nothing is copied, so nothing comes back for review.
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Nothing to review").font(.headline)
+                Text("This agent runs on this computer, not in a sandbox. It works in the folder itself, so what it changes lands there at once: there is no copy, no change set and nothing to apply.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let p = sandbox.project {
+                    Text("It works in").font(.caption).foregroundStyle(.secondary)
+                    PathLine(path: p)
+                }
+            }
+        } else if (set?.n ?? 0) == 0 || files.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Nothing waiting").font(.headline)
                 Text("When the agent finishes a turn, what it changed in its copy of the folder is collected here. You read it, then apply it to the project folder.")

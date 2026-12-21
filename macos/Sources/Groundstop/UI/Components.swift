@@ -80,6 +80,7 @@ enum Theme {
         switch mode {
         case "gated": return gated
         case "open": return open
+        case "unrestricted": return warn
         default: return sealed
         }
     }

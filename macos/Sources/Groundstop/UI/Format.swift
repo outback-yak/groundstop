@@ -72,10 +72,25 @@ enum Fmt {
 
     static func mem(_ value: UInt64) -> String { mem(Double(value)) }
 
+    /// Memory as a bare number of GB, for "54 / 96 GB".
+    static func memNumber(_ v: Double) -> String {
+        let gib = v / 1_073_741_824
+        return gib >= 10 ? String(format: "%.0f", gib) : String(format: "%.1f", gib)
+    }
+
     static func gb(_ value: Int?) -> String {
         guard let value else { return "–" }
         let g = Double(value) / 1e9
         return g >= 100 ? String(format: "%.0f GB", g) : String(format: "%.1f GB", g)
+    }
+
+    /// A day written YYYY-MM-DD, as people write it: "18 Dec 2026".
+    static func day(_ text: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: text) else { return text }
+        return d.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
     static func percent(_ fraction: Double?) -> String {
@@ -182,6 +197,12 @@ enum Words {
                 label: "Open", short: "The model and any public host.",
                 long: "Any public host is reachable, so installs and downloads work, and anything the agent reads can leave. Every request is logged. This computer and private networks stay out of reach.",
                 icon: "globe")
+        case "unrestricted":
+            // An agent on this computer: there is no seal to change.
+            return Net(
+                label: "Unrestricted", short: "Not a sandbox: the agent reaches anything this computer can.",
+                long: "Not a sandbox: the agent reaches anything this computer can, with your user's rights: your files, your accounts and keys, the internet and your network. Nothing it reaches is logged, and there is no seal to change.",
+                icon: "exclamationmark.triangle")
         default:
             return Net(
                 label: "Sealed", short: "The model and nothing else.",

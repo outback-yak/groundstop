@@ -23,6 +23,8 @@ private struct GeneralSettings: View {
     @State private var notificationNote = ""
     @State private var loginItem = LoginItem.isOn
     @State private var loginNote = ""
+    /// The warning before agents on this computer are allowed.
+    @State private var askHostAgents = false
 
     var body: some View {
         @Bindable var prefs = prefs
@@ -47,6 +49,42 @@ private struct GeneralSettings: View {
                 Text("New sandboxes start with")
             } footer: {
                 Text("\(namingNote) A name you give always stays. The seal is not here on purpose: every sandbox starts sealed unless you choose otherwise as you start it.")
+            }
+
+            // Only from a daemon that knows of them.
+            if let host = model.hostAgents {
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { host.isAllowed },
+                        set: { on in
+                            // On only after the warning; off at once.
+                            if on { askHostAgents = true } else { Task { await model.setHostAgents(false) } }
+                        })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Allow agents on this computer")
+                            Text("Not a sandbox: the agent runs on this Mac itself. When on, a new sandbox's seal menu offers it, for that sandbox only.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .disabled(model.isBusy("host-agents"))
+                    if host.isAllowed, !host.isReady {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
+                            Text("Allowed, but this Mac cannot run one yet: " + ((host.problem ?? "").isEmpty ? "the daemon did not say why." : (host.problem ?? "")))
+                                .font(.caption)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else if host.isAllowed {
+                        Text("On. Each agent on this computer still asks you to confirm, naming its folder, every time it starts.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Agents on this computer")
+                } footer: {
+                    Text("Off unless you turn it on. Such an agent acts with your user's rights in the folder itself: no seal, no copy, no review, and Groundstop does not record what it does. Kept in config.toml as [host_agents].")
+                }
             }
 
             Section("Writing to an agent") {
@@ -107,6 +145,13 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .alert("Allow agents on this computer?", isPresented: $askHostAgents) {
+            Button("Allow agents on this computer", role: .destructive) { Task { await model.setHostAgents(true) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text((model.hostAgents?.warning ?? "").isEmpty ? HostWords.warning : (model.hostAgents?.warning ?? ""))
+        }
+        .task { await model.loadHostSettings() }
     }
 
     private var namingNote: String {
@@ -415,6 +460,8 @@ struct DictationSetup: View {
 // MARK: - Downloads
 
 private struct DownloadSettings: View {
+    @AppStorage("catalogURL") private var catalogURL = ""
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -423,7 +470,17 @@ private struct DownloadSettings: View {
                     row("Models", "From Hugging Face, by the daemon. Every file is checked against the checksum its recipe names.")
                     row("Runtimes", "llama.cpp and Splash releases from GitHub, checked by checksum, when a model that needs one is downloaded.")
                     row("The speech model", "From Hugging Face, by this app, only if you turn dictation on.")
+                    row("The model catalog", "One file from Groundstop's GitHub releases, read when the Models screen opens, at most once a minute. Nothing is sent with it.")
                     row("Nothing else", "The app sends no usage data and checks for nothing in the background.")
+                }
+                Card("The model catalog", aside: "the models the Groundstop team has checked") {
+                    TextField("Address", text: $catalogURL, prompt: Text(CatalogStore.defaultURL))
+                        .textFieldStyle(.roundedBorder)
+                        .font(Theme.monoSmall)
+                    Text("Leave it empty for Groundstop's own. Another address must start with https://; the app reads it the next time Discover opens.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(20)

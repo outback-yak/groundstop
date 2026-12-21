@@ -59,6 +59,14 @@ swift scripts/make-icon.swift "$ICONSET"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 
+# The model catalog as it is now, for a Mac that cannot reach GitHub: the app
+# reads the published one when it can (catalog/README.md).
+if command -v go >/dev/null 2>&1; then
+  (cd "$ROOT" && CGO_ENABLED=0 go run ./cmd/groundstop-catalog -o "$ROOT/macos/$APP/Contents/Resources/catalog.json")
+else
+  echo "no go: the app carries no copy of the model catalog" >&2
+fi
+
 # The groundstop command, for a Mac that has none: the guide copies it to
 # ~/.local, as install.sh would, and starts the daemon from there.
 # TARBALL names a release's tarball; else the newest in dist/.

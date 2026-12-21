@@ -3,6 +3,12 @@ import SwiftUI
 /// The models on this Mac: what each needs, whether it fits, what it holds
 /// now, and the programs that serve them. And the way to bring a model of
 /// your own.
+enum ModelsTab: String, CaseIterable, Identifiable {
+    case installed, discover
+    var id: String { rawValue }
+    var title: String { self == .installed ? "On this Mac" : "Discover" }
+}
+
 struct ModelsView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
@@ -10,7 +16,19 @@ struct ModelsView: View {
     @State private var logOf: Provider?
 
     var body: some View {
-        Page(title: "Models", lede: "What is here, what runs, what each needs and takes, and the way to bring your own.") {
+        @Bindable var model = model
+        Page(title: "Models", lede: model.modelsTab == .discover
+             ? "Models the Groundstop team has run on real Macs, ready to get."
+             : "What is here, what runs, what each needs and takes, and the way to bring your own.") {
+            Picker("", selection: $model.modelsTab) {
+                ForEach(ModelsTab.allCases) { t in
+                    Label(t.title, systemImage: t == .installed ? "internaldrive" : "sparkle.magnifyingglass").tag(t)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.large)
             Menu {
                 Button("From Hugging Face…") { adding = true }
                 Button("A Server I Run…") { addingServer = true }
@@ -22,6 +40,22 @@ struct ModelsView: View {
             .controlSize(.large)
             .fixedSize()
         } content: {
+            if model.modelsTab == .discover {
+                DiscoverView(addFromHub: { adding = true }, addServer: { addingServer = true })
+            } else {
+                installed
+            }
+        }
+        .sheet(isPresented: $adding) { AddModelSheet().environment(model) }
+        .sheet(isPresented: $addingServer) { AddServerSheet().environment(model) }
+        .sheet(item: $logOf) { p in ProviderLogSheet(provider: p).environment(model) }
+        .onAppear { model.memoryWatchers += 1 }
+        .onDisappear { model.memoryWatchers -= 1 }
+        .task { await CatalogStore.shared.load() }
+    }
+
+    @ViewBuilder
+    private var installed: some View {
             ModelsSummary()
             ModelsChart()
             ForEach(Array((model.modelList?.invalid ?? [:]).sorted { $0.key < $1.key }), id: \.key) { id, why in
@@ -44,15 +78,10 @@ struct ModelsView: View {
                     Text("No models yet. Add one from Hugging Face, or point Groundstop at a server you run.").foregroundStyle(.secondary)
                 }
             }
+            DiscoverTeaser()
             OwnModelCard(adding: $adding, addingServer: $addingServer)
             RuntimesCard()
             TokenCard()
-        }
-        .sheet(isPresented: $adding) { AddModelSheet().environment(model) }
-        .sheet(isPresented: $addingServer) { AddServerSheet().environment(model) }
-        .sheet(item: $logOf) { p in ProviderLogSheet(provider: p).environment(model) }
-        .onAppear { model.memoryWatchers += 1 }
-        .onDisappear { model.memoryWatchers -= 1 }
     }
 
     /// Running first, then downloading, installed, and the rest; the default

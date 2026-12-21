@@ -11,6 +11,8 @@ struct NewSandboxView: View {
     @State private var folder = ""
     @State private var attachments: [DaemonClient.Attachment] = []
     /// The seal is never remembered: every sandbox starts sealed unless told.
+    /// "host" is no seal at all: the agent runs on this computer, chosen for
+    /// this one sandbox only.
     @State private var seal = "sealed"
     @State private var thinking = Prefs.shared.thinking
     @State private var approvals = Prefs.shared.approvals
@@ -33,14 +35,25 @@ struct NewSandboxView: View {
                         .font(.system(size: 38, weight: .semibold, design: .serif))
                         .multilineTextAlignment(.center)
                         .padding(.top, 18)
-                    Text("Say what the agent should do, in a folder of yours or a new one.\nIts work comes back as changes you review.")
+                    Text(onHost
+                        ? "On this computer, not in a sandbox: the agent works in the folder itself.\nIts changes land there at once, with no review."
+                        : "Say what the agent should do, in a folder of yours or a new one.\nIts work comes back as changes you review.")
                         .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(onHost ? AnyShapeStyle(Theme.warn) : AnyShapeStyle(.secondary))
                         .multilineTextAlignment(.center)
                         .lineSpacing(2)
                         .padding(.top, 8)
 
                     composer.padding(.top, 26)
+                    // Under the box, out of the way of the text: which model and how
+                    // hard it thinks, each a menu, with room for their names.
+                    HStack(spacing: 2) {
+                        ModelMenu(choice: validChoice) { modelChoice = $0 }
+                        ThinkingMenu(level: thinking, offersDefault: true, showsLabel: true) { thinking = $0 }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
 
                     VStack(alignment: .leading, spacing: 12) {
                         if let acceptance { acceptanceTray(acceptance) }
@@ -53,11 +66,13 @@ struct NewSandboxView: View {
                     recents.padding(.top, 20)
 
                     HStack(spacing: 6) {
-                        Image(systemName: "lock.shield").foregroundStyle(Theme.sealed)
-                        Text("Every sandbox starts sealed. A folder you attach is copied in, and nothing is written back to it until you apply the changes.")
+                        Image(systemName: onHost ? "exclamationmark.triangle.fill" : "lock.shield").foregroundStyle(onHost ? Theme.warn : Theme.sealed)
+                        Text(onHost
+                            ? "This agent runs on this computer, with your rights, in the folder itself: nothing is copied, what it reaches on the network is not recorded, and nothing waits for review. You confirm it, naming the folder, before it starts and at every start after."
+                            : "Every sandbox starts sealed. A folder you attach is copied in, and nothing is written back to it until you apply the changes.")
                     }
                     .font(.callout)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(onHost ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                     .multilineTextAlignment(.center)
                     .padding(.top, 26)
                 }
@@ -69,8 +84,37 @@ struct NewSandboxView: View {
         }
         .onChange(of: task) { _, new in Prefs.shared.setDraft("new", new) }
         .onChange(of: folder) { _, _ in acceptance = nil }
-        .onChange(of: seal) { _, _ in acceptance = nil }
+        .onChange(of: seal) { old, new in
+            acceptance = nil
+            // An agent on this computer asks first by default, as the daemon's
+            // own default for it; the remembered choice comes back with a seal.
+            if new == "host" { approvals = "ask" } else if old == "host" { approvals = prefs.approvals }
+        }
+        // Switched off in Settings meanwhile: back to a sandbox.
+        .onChange(of: model.hostAgents?.isAllowed ?? false) { _, allowed in
+            if !allowed, seal == "host" { seal = "sealed" }
+        }
+        .task {
+            await model.loadHostSettings()
+            takeSealRequest()
+        }
+        .onChange(of: model.sealRequest) { _, _ in takeSealRequest() }
     }
+
+    /// A seal asked for from elsewhere (Snapshot's "new:host"): a wider seal is
+    /// asked about as from the menu, and this computer only where it is offered.
+    private func takeSealRequest() {
+        guard let wanted = model.sealRequest else { return }
+        model.sealRequest = nil
+        switch wanted {
+        case "host": if model.hostAgents?.isReady == true { seal = "host" }
+        case "gated", "open": chooseSeal(wanted)
+        default: seal = "sealed"
+        }
+    }
+
+    /// Whether this one sandbox's agent is to run on this computer.
+    private var onHost: Bool { seal == "host" }
 
     /// The model chosen, if this Mac still has it; else automatic.
     private var validChoice: String {
@@ -96,8 +140,8 @@ struct NewSandboxView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Theme.ion.opacity(0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .help("The folder the agent works on, copied into its sandbox.")
+                .background((onHost ? Theme.warn : Theme.ion).opacity(0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .help(onHost ? "The folder the agent works in, on this computer: it is not copied, and its changes land in it at once." : "The folder the agent works on, copied into its sandbox.")
             }
             AttachmentTray(attachments: $attachments, note: "sent with the task")
             ComposerField(
@@ -107,10 +151,8 @@ struct NewSandboxView: View {
                 .font(.title3)
                 .frame(minHeight: 74, alignment: .topLeading)
             HStack(spacing: 4) {
-                ModelMenu(choice: validChoice) { modelChoice = $0 }
                 attachMenu
                 sealMenu
-                ThinkingMenu(level: thinking, offersDefault: true) { thinking = $0 }
                 ApprovalsMenu(mode: approvals) { approvals = $0 }
                 deadlineMenu
                 Text(summary).font(.caption).foregroundStyle(.tertiary).lineLimit(1).padding(.leading, 6)
@@ -149,7 +191,7 @@ struct NewSandboxView: View {
             BarIcon("paperclip", tint: folder.isEmpty && attachments.isEmpty ? nil : Theme.ion)
         } content: {
             MenuHeading("Attach")
-            MenuRow(icon: "folder", tint: Theme.ion, title: folder.isEmpty ? "Sandbox folder…" : "Change the sandbox folder…", about: "A folder of yours, copied into the sandbox.") { chooseFolder() }
+            MenuRow(icon: "folder", tint: Theme.ion, title: folder.isEmpty ? "Sandbox folder…" : "Change the sandbox folder…", about: onHost ? "A folder of yours: the agent works in it itself, not in a copy." : "A folder of yours, copied into the sandbox.") { chooseFolder() }
             MenuRow(icon: "photo", tint: Theme.ion, title: "Images…", about: "PNG, JPEG, GIF or WebP, up to 8 of 5 MiB each. Or paste or drop them.", disabled: attachments.count >= ImageIntake.maxCount) {
                 attach(ImageIntake.choose())
             }
@@ -166,8 +208,17 @@ struct NewSandboxView: View {
     }
 
     private var sealMenu: some View {
-        IconMenu(help: sealLabel + ". What the sandbox can reach from its first moment; you can change it later, in its details.") {
-            BarIcon(Words.net(seal).icon, tint: Theme.net(seal))
+        IconMenu(help: onHost
+            ? "On this computer, not a sandbox: the agent works in the folder itself, with your rights, and its changes land at once with no review. For this sandbox only."
+            : sealLabel + ". What the sandbox can reach from its first moment; you can change it later, in its details.") {
+            if onHost {
+                HStack(spacing: 4) {
+                    BarIcon("exclamationmark.triangle.fill", tint: Theme.warn)
+                    Text("On this computer").font(.caption.weight(.semibold)).foregroundStyle(Theme.warn)
+                }
+            } else {
+                BarIcon(Words.net(seal).icon, tint: Theme.net(seal))
+            }
         } content: {
             MenuHeading("The seal at the start")
             MenuRow(
@@ -182,6 +233,16 @@ struct NewSandboxView: View {
                 icon: Words.net("open").icon, tint: Theme.open, title: "Open",
                 about: "The model and any public host." + (folder.isEmpty ? "" : " Used in place of what the folder's sandbox file asks."),
                 selected: seal == "open") { chooseSeal("open") }
+            // Only where the user turned it on in Settings, after the warning.
+            if let host = model.hostAgents, host.isAllowed {
+                Divider().padding(.vertical, 4)
+                MenuRow(
+                    icon: "exclamationmark.triangle.fill", tint: Theme.warn, title: "On this computer — not a sandbox",
+                    about: host.isReady
+                        ? "The agent works in the folder itself, with your rights: no seal, no copy, no review. You confirm it, naming the folder, at every start."
+                        : "Not available: " + ((host.problem ?? "").isEmpty ? "this Mac cannot run an agent itself yet." : (host.problem ?? "")),
+                    selected: onHost, disabled: !host.isReady) { seal = "host" }
+            }
         }
     }
 
@@ -206,7 +267,7 @@ struct NewSandboxView: View {
         if starting { return "Starting the sandbox…" }
         if !model.canStartSandboxes { return "The daemon cannot start sandboxes" }
         if !attachments.isEmpty, task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Say what to do with the images" }
-        var parts = [folder.isEmpty ? "New folder" : (folder as NSString).lastPathComponent, Words.net(seal).label]
+        var parts = [folder.isEmpty ? "New folder" : (folder as NSString).lastPathComponent, onHost ? "On this computer" : Words.net(seal).label]
         if !thinking.isEmpty { parts.append(Words.thinking(thinking).label + " thinking") }
         if approvals == "ask" { parts.append("asks first") }
         if !until.isEmpty { parts.append("until " + until) }
@@ -323,7 +384,9 @@ struct NewSandboxView: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Use This Folder"
-        panel.message = "The folder is copied into the sandbox. Nothing is written back until you apply the changes."
+        panel.message = onHost
+            ? "The agent works in this folder itself, on this computer: its changes land in it at once, with no review."
+            : "The folder is copied into the sandbox. Nothing is written back until you apply the changes."
         if let last = recentFolders.first { panel.directoryURL = URL(fileURLWithPath: last).deletingLastPathComponent() }
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }
@@ -350,7 +413,9 @@ struct NewSandboxView: View {
         }
     }
 
-    private func start(accept: String? = nil) {
+    /// `confirmHost` is the token of the confirmation the user just gave for an
+    /// agent on this computer; it goes with this one request and is kept nowhere.
+    private func start(accept: String? = nil, confirmHost: String? = nil) {
         guard !starting, model.canStartSandboxes else { return }
         let words = task.trimmingCharacters(in: .whitespacesAndNewlines)
         if !attachments.isEmpty, words.isEmpty {
@@ -372,15 +437,22 @@ struct NewSandboxView: View {
         switch seal {
         case "gated": new.network = ["mode": "gated", "registries": true]
         case "open": new.network = ["mode": "open"]
+        case "host":
+            // No network policy: there is no seal around an agent on this computer.
+            new.driver = "host"
+            new.confirmHost = confirmHost
         default: break
         }
+        let host = onHost
         Task {
-            defer { starting = false }
+            var asked: HostConfirmation?
             do {
                 let sb = try await model.client.createSandbox(new)
                 if !folder.isEmpty { prefs.rememberFolder(folder) }
                 prefs.thinking = thinking
-                prefs.approvals = approvals
+                // An agent on this computer asks first unless told; that is not
+                // the user's choice for the sandboxes after it.
+                if !host { prefs.approvals = approvals }
                 prefs.newModel = validChoice
                 Prefs.shared.setDraft("new", "")
                 task = ""
@@ -392,12 +464,23 @@ struct NewSandboxView: View {
             } catch let e as DaemonError where e.code == "acceptance_required" {
                 acceptance = e.acceptance
                 acceptanceMessage = e.errorDescription ?? ""
+            } catch let e as DaemonError where e.code == "host_confirmation_required" && e.host != nil && confirmHost == nil {
+                asked = e.host
+            } catch where error.daemonCode == "host_agents_off" {
+                problem = "Agents on this computer are switched off. Turn them on in Settings › General, or choose a seal for a sandbox."
+                await model.loadHostSettings()
             } catch let e as DaemonError where e.status == 400 && e.message.contains("unknown field \"provider\"") {
                 problem = "This daemon is older than the app and cannot start a sandbox on a model you chose. Choose Automatic, or move the daemon to this version: groundstop stop, then groundstop start."
             } catch let e as DaemonError where e.status == 400 && e.message.contains("unknown field \"network\"") {
                 problem = "This daemon is older than the app and cannot start a sandbox with a seal you chose. Start it sealed and change the seal in its details, or move the daemon to this version: groundstop stop, then groundstop start."
             } catch {
                 problem = error.words
+            }
+            starting = false
+            // The daemon wants the user's word first: its warning and the
+            // folder. Confirmed, the same request goes again with the token.
+            if let asked, let token = asked.token, !token.isEmpty, await model.confirmHost(asked) {
+                start(accept: accept, confirmHost: token)
             }
         }
     }

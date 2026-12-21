@@ -8,51 +8,40 @@ enum MascotArt {
     static let svg = """
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Groundstop's yak, in a pilot's cap">
   <title>Groundstop's yak</title>
-  <!-- horns -->
-  <g fill="#2C3B66" stroke="#6F7FB3" stroke-opacity="0.45" stroke-width="2.5" stroke-linejoin="round">
-    <path d="M150 232 C104 226 70 176 88 104 C102 152 132 184 184 190 Z"/>
-    <path d="M362 232 C408 226 442 176 424 104 C410 152 380 184 328 190 Z"/>
-  </g>
+  <!-- horns: out from under the cap, then up, round at the tip -->
+  <path d="M176 238C118 240 84 210 86 150C87 132 94 119 103 113C110 110 115 115 113 122C106 148 114 188 172 206Z" fill="#E0CFAE"/>
+  <path transform="matrix(-1 0 0 1 512 0)" d="M176 238C118 240 84 210 86 150C87 132 94 119 103 113C110 110 115 115 113 122C106 148 114 188 172 206Z" fill="#E0CFAE"/>
   <!-- ears -->
-  <g>
-    <path d="M132 268 C88 244 52 252 36 274 C58 306 104 308 138 294 Z" fill="#9A5222"/>
-    <path d="M118 272 C92 262 70 266 58 276 C76 292 100 292 122 286 Z" fill="#6E3716"/>
-    <path d="M380 268 C424 244 460 252 476 274 C454 306 408 308 374 294 Z" fill="#9A5222"/>
-    <path d="M394 272 C420 262 442 266 454 276 C436 292 412 292 390 286 Z" fill="#6E3716"/>
-  </g>
-  <!-- the shaggy head -->
-  <path fill="#C46A2B" d="M108 300 C104 214 176 168 256 168 C336 168 408 214 404 300 C402 340 392 372 376 398 Q372 378 364 366 Q362 404 344 430 Q340 404 330 392 Q324 436 300 462 Q298 432 288 420 Q276 452 256 478 Q236 452 224 420 Q214 432 212 462 Q188 436 182 392 Q172 404 168 430 Q150 404 148 366 Q140 378 136 398 C120 372 110 340 108 300 Z"/>
-  <!-- darker fur at the sides -->
-  <path fill="#A85722" d="M108 300 C110 340 120 372 136 398 Q140 378 148 366 Q150 404 168 430 Q172 404 182 392 C160 370 146 336 148 296 C134 300 120 302 108 300 Z"/>
-  <path fill="#A85722" d="M404 300 C402 340 392 372 376 398 Q372 378 364 366 Q362 404 344 430 Q340 404 330 392 C352 370 366 336 364 296 C378 300 392 302 404 300 Z"/>
-  <!-- the fringe under the cap -->
-  <path fill="#D9812F" d="M150 250 Q170 236 196 244 Q186 266 172 282 Q176 262 150 250 Z M196 244 Q222 232 250 244 Q238 270 220 290 Q224 262 196 244 Z M250 244 Q280 232 308 242 Q300 270 280 292 Q278 262 250 244 Z M308 242 Q336 236 362 250 Q340 262 338 284 Q322 266 308 242 Z"/>
-  <!-- tufts that escape the cap at the sides -->
-  <path fill="#D9812F" d="M144 256 Q122 266 112 294 Q132 284 150 290 Z M368 256 Q390 266 400 294 Q380 284 362 290 Z"/>
+  <path d="M152 266C122 254 94 258 76 276C71 281 72 286 77 290C98 304 128 302 154 290Z" fill="#47291A"/>
+  <path transform="matrix(-1 0 0 1 512 0)" d="M152 266C122 254 94 258 76 276C71 281 72 286 77 290C98 304 128 302 154 290Z" fill="#47291A"/>
+  <!-- the head, its shaggy hair ending in round locks -->
+  <path d="M140 300C136 230 190 196 256 196C322 196 376 230 372 300C370 350 366 392 352 424Q340 452 316 438Q300 466 278 448Q256 474 234 448Q212 466 196 438Q172 452 160 424C146 392 142 350 140 300Z" fill="#5E3A25"/>
+  <!-- the fringe -->
+  <path d="M164 244L348 244L350 262Q344 294 318 280Q300 302 278 284Q256 306 234 284Q212 302 194 280Q168 294 162 262Z" fill="#80522F"/>
   <!-- eyes -->
-  <circle cx="204" cy="322" r="14" fill="#15130F"/>
-  <circle cx="308" cy="322" r="14" fill="#15130F"/>
-  <circle cx="199" cy="317" r="4.5" fill="#fff"/>
-  <circle cx="303" cy="317" r="4.5" fill="#fff"/>
+  <circle cx="204" cy="316" r="12.5" fill="#1B120C"/>
+  <circle cx="308" cy="316" r="12.5" fill="#1B120C"/>
+  <circle cx="199.5" cy="311.5" r="4.2" fill="#FFFFFF"/>
+  <circle cx="303.5" cy="311.5" r="4.2" fill="#FFFFFF"/>
   <!-- muzzle -->
-  <ellipse cx="256" cy="378" rx="64" ry="54" fill="#F6ECD9"/>
-  <path d="M234 350 Q256 340 278 350 Q274 372 256 376 Q238 372 234 350 Z" fill="#1F2A44"/>
-  <path d="M256 376 V390 M256 390 Q247 402 234 397 M256 390 Q265 402 278 397" fill="none" stroke="#1F2A44" stroke-width="5.5" stroke-linecap="round"/>
-  <!-- the pilot's cap: crown, band, visor -->
-  <path d="M134 200 C122 118 190 86 256 86 C322 86 390 118 378 200 L372 224 Q256 248 140 224 Z" fill="#2A2724" stroke="#6B655D" stroke-opacity="0.55" stroke-width="2.5"/>
-  <path d="M166 128 C192 108 224 100 256 100" fill="none" stroke="#4A4540" stroke-width="5" stroke-linecap="round"/>
-  <path d="M136 190 Q256 214 376 190 L372 224 Q256 250 140 224 Z" fill="#100F0E"/>
-  <path d="M136 190 Q256 214 376 190" fill="none" stroke="#E7B93C" stroke-width="4"/>
-  <path d="M146 222 Q256 248 366 222 Q384 252 346 262 Q256 284 166 262 Q128 252 146 222 Z" fill="#0B0A09" stroke="#5A554E" stroke-opacity="0.5" stroke-width="2"/>
-  <path d="M170 240 Q256 262 342 240" fill="none" stroke="#4A4640" stroke-width="3" stroke-linecap="round"/>
-  <!-- the badge: wings, and the sun over the ground line -->
-  <g fill="#E7B93C">
-    <path d="M226 148 Q196 136 168 142 Q184 150 196 152 Q184 156 176 158 Q200 164 228 158 Z"/>
-    <path d="M286 148 Q316 136 344 142 Q328 150 316 152 Q328 156 336 158 Q312 164 284 158 Z"/>
+  <path d="M194 374C194 338 224 328 256 328C288 328 318 338 318 374C318 408 292 424 256 424C220 424 194 408 194 374Z" fill="#EFE3CD"/>
+  <ellipse cx="236" cy="364" rx="6.5" ry="9" transform="rotate(-14 236 364)" fill="#1B120C"/>
+  <ellipse cx="276" cy="364" rx="6.5" ry="9" transform="rotate(14 276 364)" fill="#1B120C"/>
+  <path d="M240 396Q256 406 272 396" fill="none" stroke="#8A6E58" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- the cap, a little to one side -->
+  <g transform="rotate(-5 256 200)">
+    <path d="M148 160C148 124 200 108 256 108C312 108 364 124 364 160C364 178 350 190 338 206L174 206C162 190 148 178 148 160Z" fill="#F8F4EB"/>
+    <path d="M152 170C192 190 320 190 360 170C356 182 348 192 338 206L174 206C164 192 156 182 152 170Z" fill="#E2D9C7"/>
+    <path d="M172 202L340 202L342 230C300 238 212 238 170 230Z" fill="#1D2846"/>
+    <path d="M176 220C214 227 298 227 336 220" fill="none" stroke="#E7B93C" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M166 228C212 240 300 240 346 228C356 240 352 254 336 258C296 268 216 268 176 258C160 254 156 240 166 228Z" fill="#121214"/>
+    <!-- the badge: wings, and the sun over the ground line -->
+    <path d="M238 158C222 146 200 143 184 150C196 164 220 171 238 168Z" fill="#E7B93C"/>
+    <path transform="matrix(-1 0 0 1 512 0)" d="M238 158C222 146 200 143 184 150C196 164 220 171 238 168Z" fill="#E7B93C"/>
+    <circle cx="256" cy="160" r="17" fill="#1D2846"/>
+    <circle cx="256" cy="156" r="7" fill="#FFCC00"/>
+    <rect x="245" y="165" width="22" height="3.5" rx="1" fill="#ECE8DF"/>
   </g>
-  <circle cx="256" cy="150" r="30" fill="#100F0E" stroke="#E7B93C" stroke-width="3"/>
-  <circle cx="256" cy="144" r="13" fill="#FFCC00"/>
-  <rect x="237" y="161" width="38" height="5.5" fill="#ECE8DF"/>
 </svg>
 """
 

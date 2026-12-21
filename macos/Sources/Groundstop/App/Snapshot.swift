@@ -41,10 +41,25 @@ enum Snapshot {
             let parts = step.split(separator: ":").map(String.init)
             var wait = 2.5
             model.showGuide = false
+            model.catalogDetail = nil
             switch parts.first ?? "" {
             case "overview": model.route = .overview
-            case "new": model.route = .newSandbox
-            case "models": model.route = .models
+            case "new":
+                // "new:host" shows the start screen with its seal chosen.
+                if parts.count > 1 { model.sealRequest = parts[1] }
+                model.route = .newSandbox
+            case "models":
+                model.modelsTab = .installed
+                model.route = .models
+            case "discover":
+                model.modelsTab = .discover
+                model.route = .models
+                wait = 4
+            case "catalog":
+                model.modelsTab = .discover
+                model.route = .models
+                if parts.count > 1 { model.catalogDetail = parts[1] }
+                wait = 4
             case "resources": model.route = .resources
             case "storage":
                 model.route = .storage

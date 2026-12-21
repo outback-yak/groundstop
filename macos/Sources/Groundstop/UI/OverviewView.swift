@@ -105,6 +105,7 @@ struct OverviewView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 5) {
                                     Text(sb.name).lineLimit(1)
+                                    if sb.onHost { HostMark(size: 10) }
                                     if model.unread.contains(sb.id) { Circle().fill(Theme.ion).frame(width: 6, height: 6) }
                                 }
                                 Text(verbatim: sb.doing ?? sb.stateText)
@@ -384,7 +385,7 @@ private struct RightNowCard: View {
                 FlowRow(spacing: 7) {
                     ForEach(running.prefix(40)) { sb in
                         SealGlyph(mode: sb.mode, state: sb.state, size: 20)
-                            .help("\(sb.name)\n\(sb.stateText)")
+                            .help("\(sb.name)\(sb.onHost ? "\n" + HostWords.mark : "")\n\(sb.stateText)")
                             .onTapGesture { model.route = .sandbox(sb.id) }
                     }
                 }
@@ -641,6 +642,12 @@ struct QueueCard: View {
                         .lineLimit(8)
                 } else {
                     Text("\(sandbox.name) is waiting for you").font(.headline)
+                }
+                if sandbox.onHost {
+                    HStack(spacing: 5) {
+                        HostMark(size: 10)
+                        Text(HostWords.mark + ": what you approve runs with your rights.").font(.caption).foregroundStyle(Theme.warn)
+                    }
                 }
             }
             Spacer()
