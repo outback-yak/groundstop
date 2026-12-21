@@ -64,7 +64,9 @@ async function refresh() {
   } else if (!has("overview") && (wantOverview || !app.providersLoaded)) {
     jobs.push(loadProviders());
   }
-  if (!app.version || (onOverview && n % 15 === 0)) jobs.push(api("GET", "/api/version").then((data) => { app.version = data; }, () => {}));
+  // The new-sandbox page asks too, since the seal menu offers agents on this computer only while
+  // the version answer says the setting is on.
+  if (!app.version || ((onOverview || (view && view.kind === "new")) && n % 15 === 0)) jobs.push(api("GET", "/api/version").then((data) => { app.version = data; }, () => {}));
   if (has("doctor") && (onOverview || (view && view.kind === "settings")) && Date.now() - app.doctorAt > 60000) jobs.push(loadDoctor());
   if (view && view.kind === "sandbox" && !view.missing) {
     jobs.push(api("GET", sbPath(view.id)).then((data) => {
@@ -187,7 +189,7 @@ function sideRow(sb, current) {
   const sub = act || (sb.project ? baseName(str(sb.project)) : "");
   const meta = need ? (approvalsOf(sb).length ? "asks" : "waiting") : sb.state === "starting" ? "starting" : sb.state === "failed" ? "failed" : ago(sb.created);
   return h("a", { class: "arow" + (sb.id === current ? " on" : "") + (need ? " need" : "") + (app.unread.has(sb.id) && sb.id !== current ? " unread" : ""), href: "/sandboxes/" + sb.id,
-    title: sandboxName(sb) + "\n" + stateText(sb) + (sb.project ? "\n" + clip(str(sb.project), 300) : "") + (sb.created ? "\nStarted " + dateTime(sb.created) : "") },
+    title: sandboxName(sb) + "\n" + stateText(sb) + (isHostAgent(sb) ? "\n" + HOST_MARK : "") + (sb.project ? "\n" + clip(str(sb.project), 300) : "") + (sb.created ? "\nStarted " + dateTime(sb.created) : "") },
     seal(netMode(sb), sb.state),
     h("span", { class: "nm", text: sandboxName(sb) }),
     h("span", { class: "mt" }, app.unread.has(sb.id) && sb.id !== current ? h("span", { class: "udot", "aria-label": "new activity" }) : null, meta),
@@ -200,7 +202,7 @@ function renderSide() {
   $("nav-new").classList.toggle("on", Boolean(view && view.kind === "new"));
   $("nav-settings").classList.toggle("on", Boolean(view && view.kind === "settings"));
   $("nav-welcome").classList.toggle("on", Boolean(view && view.kind === "welcome"));
-  const rows = app.sandboxes.map((sb) => [sb.id, str(sb.name), str(sb.state), str(sb.state_source), str(sb.machine), netMode(sb), str(sb.project), doing(sb), app.unread.has(sb.id), str(sb.created)]);
+  const rows = app.sandboxes.map((sb) => [sb.id, str(sb.name), str(sb.state), str(sb.state_source), str(sb.machine), netMode(sb), str(sb.driver), str(sb.project), doing(sb), app.unread.has(sb.id), str(sb.created)]);
   if (changed(app, "sideShown", [current, app.loaded, app.listError, rows, Math.floor(Date.now() / 60000)])) {
     const nodes = [];
     if (!app.sandboxes.length) {
@@ -509,6 +511,7 @@ function openSettings() {
   v.appearance = h("div", { class: "setgrid" });
   v.notify = h("div");
   v.naming = h("div");
+  v.hostAgents = h("div");
   v.health = h("div");
   v.left = h("div");
   v.about = h("dl", { class: "kv" });
@@ -519,6 +522,7 @@ function openSettings() {
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("sun"), "Appearance"), v.appearance),
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("bell"), "Notifications"), v.notify),
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("pen"), "Naming"), v.naming),
+    h("section", { class: "card" }, h("h2", { class: "isec" }, icon("warn"), "Agents on this computer"), v.hostAgents),
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("shield"), "Health", h("span", { class: "aside" }, h("button", { class: "btn sm ghost", type: "button", text: "Check again", on: { click: () => { app.doctorAt = 0; loadDoctor().then(renderSoon); } } }))), v.health),
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("disk"), "Left behind"), v.left),
     h("section", { class: "card" }, h("h2", { class: "isec" }, icon("chip"), "Models", h("span", { class: "aside" }, h("button", { class: "btn sm", type: "button", text: "Open models", on: { click: openModels } })))),
@@ -550,6 +554,29 @@ async function setNaming(v, mode) {
     toast(mode === "model" ? "New sandboxes are named by their model." : mode === "task" ? "New sandboxes are named after their first words." : "New sandboxes keep their folder's name.", "good");
   } catch (error) { fail(error, "Not changed"); }
   v.savingNaming = "";
+  renderSoon();
+}
+/**
+ * Turns agents on this computer on or off ([host_agents] in config.toml, SPEC 14.1). On asks
+ * first, with the daemon's warning; off asks nothing.
+ */
+async function setHostAgents(v, on) {
+  if (v.savingHost || !v.settings) return;
+  if (on) {
+    const warning = str(obj(v.settings.host_agents_status).warning) || "An agent run this way is not in a sandbox: it acts with your rights, on any of your files and accounts.";
+    if (!(await confirmBox("Allow agents on this computer?", warning + " Each such sandbox still asks you, with this warning, every time it starts.", "Allow agents on this computer", true, { cancelFirst: true }))) return;
+    if (v.closed) return;
+  }
+  v.savingHost = on ? "on" : "off";
+  renderSoon();
+  try {
+    v.settings = await api("PUT", "/api/v1/host/settings", { host_agents: on }, "settings");
+    // The seal menu of a new sandbox reads the setting from the version answer: keep that in step
+    // now rather than at its next poll.
+    if (app.version && v.settings && v.settings.host_agents_status) app.version = Object.assign({}, app.version, { host_agents: v.settings.host_agents_status });
+    toast(on ? "Agents on this computer are allowed. Each one still asks before it starts." : "Agents on this computer are off: none can start.", "good");
+  } catch (error) { fail(error, "Not changed"); }
+  v.savingHost = "";
   renderSoon();
 }
 function segmented(name, options, current, pick) {
@@ -592,6 +619,27 @@ function renderSettings(v) {
       v.naming.replaceChildren(h("div", { class: "minirow" }, h("div", { class: "lbl" }, h("b", { text: "Name new sandboxes" }),
         h("span", { text: NAMING[v.savingNaming || naming].desc + " A name you give always stays." })), pills),
         h("p", { class: "dim small", text: "Kept in the host's config.toml as the [naming] table, so the CLI and every browser follow it." }));
+    }
+  }
+  // Agents on this computer: a daemon that does not know the setting leaves it out of its answer.
+  const hs = v.settings;
+  const hostKnown = Boolean(hs) && typeof hs.host_agents === "boolean";
+  const hostStatus = hs ? obj(hs.host_agents_status) : {};
+  if (changed(v.shown, "hostAgents", [Boolean(hs), hostKnown, hostKnown && hs.host_agents, hostStatus, v.savingHost, v.settingsError, has("settings")])) {
+    if (!has("settings") || (hs && !hostKnown)) v.hostAgents.replaceChildren(h("div", { class: "nothing", text: "The running daemon is older than this page and runs every agent in a sandbox. Restart it to choose." }));
+    else if (v.settingsError) v.hostAgents.replaceChildren(h("div", { class: "nothing", text: v.settingsError }));
+    else if (!hs) v.hostAgents.replaceChildren(h("div", { class: "nothing", text: "Loading…" }));
+    else {
+      const on = v.savingHost ? v.savingHost === "on" : hs.host_agents === true;
+      const button = h("button", { class: "switch", type: "button", role: "switch", "aria-checked": String(on), "aria-label": "Agents on this computer", disabled: Boolean(v.savingHost) });
+      button.addEventListener("click", () => setHostAgents(v, hs.host_agents !== true));
+      v.hostAgents.replaceChildren(
+        h("div", { class: "minirow" }, h("div", { class: "lbl" }, h("b", { text: "Let a sandbox run its agent on this computer" }),
+          h("span", { text: on
+            ? "On: a new sandbox's seal menu offers “On this computer”. Such an agent is not in a sandbox: it has your rights and works in the folder itself, and every start asks you first."
+            : "Off: every agent runs in a sandbox. Turned on, a new sandbox may instead run its agent on this computer, with your rights, in the folder itself. Each start asks you first." })), button),
+        on && hostStatus.ready !== true && str(hostStatus.problem) ? alertBox("warn", "This computer cannot run one yet: " + clip(str(hostStatus.problem), 600)) : null,
+        h("p", { class: "dim small", text: "Kept in the host's config.toml as the [host_agents] table, so the CLI and every browser follow it." }));
     }
   }
   const d = app.doctor;
@@ -687,18 +735,20 @@ function paletteEntries() {
   ];
   if (sb && sb.sb) {
     const running = alive(sb.sb);
+    // An agent on this computer has no seal to change and no changes to review: it works in the folder itself.
+    const onHost = isHostAgent(sb.sb);
     entries.push(
       { icon: "search", label: "Search this conversation", hint: "F", run: () => openSearch(sb) },
       { icon: "side", label: "Show or hide details", hint: ".", run: () => toggleRail() },
-      { icon: "shield", label: "Seal and network log", run: () => showRail(sb, "seal") },
-      { icon: "folder", label: "Files: review changes", run: () => showRail(sb, "files") },
-      { icon: "spark", label: "Agent: thinking, context, usage", run: () => showRail(sb, "agent") });
+      onHost ? { icon: "warn", label: "What this agent can reach", run: () => showRail(sb, "seal") } : { icon: "shield", label: "Seal and network log", run: () => showRail(sb, "seal") });
+    if (!onHost) entries.push({ icon: "folder", label: "Files: review changes", run: () => showRail(sb, "files") });
+    entries.push({ icon: "spark", label: "Agent: thinking, context, usage", run: () => showRail(sb, "agent") });
     if (has("name")) entries.push({ icon: "pen", label: "Rename this sandbox", run: () => renameSandbox(sb) });
     if (running && sb.sb.state === "working") entries.push({ icon: "stop", label: "Stop the turn", hint: "Esc", run: () => abortTurn(sb) });
     if (running && approvalsOf(sb.sb).length) {
       entries.push({ icon: "check", label: "Approve what it asks", run: () => answerFirst(sb, true) }, { icon: "x", label: "Deny what it asks", run: () => answerFirst(sb, false) });
     }
-    if (running && has("collect")) entries.push({ icon: "sync", label: "Collect changes now", run: () => collectNow(sb) });
+    if (running && has("collect") && !onHost) entries.push({ icon: "sync", label: "Collect changes now", run: () => collectNow(sb) });
     for (const level of THINK_LEVELS) if (running && has("thinking") && str(sb.sb.thinking) !== level) entries.push({ icon: "spark", label: "Thinking: " + THINK[level].label, run: () => setThinking(sb, level) });
     entries.push(running ? { icon: "power", label: "Stop the sandbox", run: () => sandboxAction(sb, "stop") } : { icon: "power", label: "Start the sandbox", run: () => sandboxAction(sb, "start") });
   }

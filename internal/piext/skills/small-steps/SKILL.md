@@ -10,7 +10,11 @@ Large one-shot builds drift. Work in steps you can check.
 1. **Plan.** Write `PLAN.md`: a one-line goal, then 3-10 checkbox steps. Each step changes one thing a check can confirm ("the ground and lights render", not "make it look good").
 2. **Do one step.** Make the smallest change that completes it. Prefer `edit` over rewriting a whole file.
 3. **Check.** Run the project's tests, or the browser-check skill for anything with a page. Read the output.
+{{- if .Host}}
+4. **Record.** Tick the box and add one line under it: what changed and what the check said. Save a checkpoint (`checkpoint save "step: ..."`); do not commit to the user's repository unless they asked.
+{{- else}}
 4. **Record.** Tick the box and add one line under it: what changed and what the check said. Commit with git if the folder is a repository (`git add -A && git commit -qm "step: ..."`).
+{{- end}}
 5. **Repeat** from step 2.
 
 ## When stuck

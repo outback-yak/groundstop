@@ -26,6 +26,22 @@ type Version struct {
 	// Isolation is "vm" or "none", empty when there is no driver.
 	Isolation string   `json:"isolation"`
 	Warnings  []string `json:"warnings,omitempty"`
+	// HostAgents says whether a sandbox may run its agent on this computer
+	// itself (SPEC 14.1), and whether one can.
+	HostAgents *HostAgents `json:"host_agents,omitempty"`
+}
+
+// HostAgents is whether agents may run on this computer itself (SPEC
+// 14.1): the user's setting, and whether this computer has what such an
+// agent needs (Node.js and the agent). An interface offers the choice only
+// when Allowed is true; Problem says what is missing when Ready is false.
+type HostAgents struct {
+	Allowed bool   `json:"allowed"`
+	Ready   bool   `json:"ready"`
+	Problem string `json:"problem,omitempty"`
+	// Warning is what the user is shown before they turn the setting on
+	// and before each such sandbox starts.
+	Warning string `json:"warning"`
 }
 
 // CreateRequest is the body of POST /v1/sandboxes.
@@ -51,8 +67,15 @@ type CreateRequest struct {
 	Accept string `json:"accept,omitempty"`
 	// AllowTags allows an image reference without a digest for this run.
 	AllowTags bool `json:"allow_tags,omitempty"`
-	// Driver, when set, must name the driver the daemon was started with.
+	// Driver, when set, must name the driver the daemon was started with,
+	// or "host": the agent then runs on this computer itself, with the
+	// user's rights, in the folder itself (SPEC 14.1). That needs the
+	// host_agents setting and ConfirmHost.
 	Driver string `json:"driver,omitempty"`
+	// ConfirmHost is the token of the host_confirmation_required answer:
+	// the user saw its warning, for this folder, and confirmed it. It is
+	// asked for on every start of such a sandbox and never remembered.
+	ConfirmHost string `json:"confirm_host,omitempty"`
 	// Thinking and ApprovalMode set what the agent starts with: a thinking
 	// level, and "auto" or "ask". Empty means medium and auto.
 	Thinking     string `json:"thinking,omitempty"`
@@ -277,6 +300,15 @@ const (
 	CodeSigninRefused      = "signin_refused"
 	CodeWebUnavailable     = "web_unavailable"
 	CodeInternal           = "internal"
+	// CodeHostConfirmationRequired asks the user to confirm, with the
+	// warning in Error.Host, that an agent runs on this computer itself.
+	CodeHostConfirmationRequired = "host_confirmation_required"
+	// CodeHostAgentsOff refuses an agent on this computer while the
+	// host_agents setting is off.
+	CodeHostAgentsOff = "host_agents_off"
+	// CodeNotSandboxed refuses what applies only to a sandbox in a
+	// machine, such as a network policy, for an agent on this computer.
+	CodeNotSandboxed = "not_sandboxed"
 )
 
 // Error is the body of every failed request: {"error": {...}}.
@@ -285,6 +317,8 @@ type Error struct {
 	Message string `json:"message"`
 	// Acceptance is set with the code acceptance_required.
 	Acceptance *Acceptance `json:"acceptance,omitempty"`
+	// Host is set with the code host_confirmation_required.
+	Host *HostConfirmation `json:"host,omitempty"`
 	// Status is the HTTP status. It is not part of the body.
 	Status int `json:"-"`
 }
@@ -294,6 +328,25 @@ func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message)
 // ErrorBody wraps an Error the way it travels.
 type ErrorBody struct {
 	Error *Error `json:"error"`
+}
+
+// HostConfirmation is what the user confirms before an agent runs on this
+// computer itself (SPEC 14.1): the folder it works in, the warning, and
+// the token a request carries to say the user confirmed exactly that.
+type HostConfirmation struct {
+	Folder  string `json:"folder"`
+	Warning string `json:"warning"`
+	Token   string `json:"token"`
+	// Sandbox is the sandbox being started again, empty for a new one.
+	Sandbox string `json:"sandbox,omitempty"`
+}
+
+// StartRequest is the body of POST /v1/sandboxes/{id}/start, which may be
+// empty.
+type StartRequest struct {
+	// ConfirmHost is the token of the host_confirmation_required answer,
+	// for a sandbox whose agent runs on this computer itself.
+	ConfirmHost string `json:"confirm_host,omitempty"`
 }
 
 // Acceptance tells the user what a sandbox file asks for beyond the sealed

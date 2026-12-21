@@ -156,6 +156,10 @@ func (s *Supervisor) settings() guest.Settings {
 		st.Model = m.ID
 	}
 	st.Until = s.spec.Agent.Until
+	if s.onHost {
+		st.Place, st.Path, st.Workspace, st.Network = "host", s.spec.Workspace.Source, "live", store.NetUnrestricted
+		st.Allow, st.Registries = nil, false
+	}
 	return st
 }
 

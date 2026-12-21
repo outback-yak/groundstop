@@ -51,6 +51,22 @@ func SetNamingMode(path, mode string) error {
 	return writeChecked(path, []byte(setKey(string(data), "naming", "mode", strconv.Quote(mode))))
 }
 
+// SetHostAgents writes whether agents may run on this computer itself into
+// the [host_agents] table of the configuration at path (SPEC 14.1), the same
+// way as SetNamingMode.
+func SetHostAgents(path string, allowed bool) error {
+	release, err := LockEdits(path)
+	if err != nil {
+		return err
+	}
+	defer release()
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return writeChecked(path, []byte(setKey(string(data), "host_agents", "allowed", strconv.FormatBool(allowed))))
+}
+
 // setKey sets key = value in the table of that name: the line that sets it
 // is replaced, or a line is added under the table's header, or the table is
 // added at the end.

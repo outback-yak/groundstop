@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/outback-yak/groundstop/internal/api"
+	"github.com/outback-yak/groundstop/internal/drivers"
 	"github.com/outback-yak/groundstop/internal/event"
 	"github.com/outback-yak/groundstop/internal/flock"
 	"github.com/outback-yak/groundstop/internal/gateway"
@@ -123,6 +124,13 @@ func (d *Daemon) handleSetNetwork(w http.ResponseWriter, r *http.Request, id str
 		return
 	}
 	dir := d.layout.Sandbox(id)
+	// An agent on this computer has no network policy, running or not
+	// (SPEC 14.1); nothing is kept for its next start either.
+	if sb, err := d.inspect(id, false); err == nil && sb.Driver == drivers.Host {
+		writeError(w, http.StatusConflict, api.CodeNotSandboxed,
+			"this agent runs on this computer, not in a sandbox: Groundstop has no network policy to change for it")
+		return
+	}
 	// A supervisor that is starting or stopping has neither its socket nor
 	// its lock free for a moment; try again until one of them answers.
 	deadline := time.Now().Add(5 * time.Second)

@@ -64,6 +64,9 @@ function openSandbox(id) {
 
   v.warn = h("div", { class: "alerts" });
   v.notices = h("div", { class: "notices", hidden: true }, v.warn);
+  // An agent on this computer is not in a sandbox. That stays in view under the header for as
+  // long as the page shows it, whatever else scrolls.
+  v.hostBanner = h("div", { class: "onhost", role: "note", hidden: true });
 
   // conversation
   v.cut = h("div", { class: "rule", hidden: true }, h("span", { text: "Earlier activity is not shown on this page" }));
@@ -95,7 +98,7 @@ function openSandbox(id) {
   v.off = h("div", { class: "composer offcard", hidden: true }, v.offText, h("div", { class: "row" }, v.start, v.remove));
   v.drop = h("div", { class: "dropzone", hidden: true }, h("div", null, icon("image"), h("span", { text: "Drop images to attach them" })));
 
-  v.amain = h("div", { class: "amain" }, bar, v.findBar, v.notices, v.thread, h("div", { class: "cwrap" }, v.dock, v.composer, v.off), v.drop);
+  v.amain = h("div", { class: "amain" }, bar, v.hostBanner, v.findBar, v.notices, v.thread, h("div", { class: "cwrap" }, v.dock, v.composer, v.off), v.drop);
   v.rail = buildRail(v);
   v.root = h("section", { class: "view" }, v.amain, v.rail);
 
@@ -1010,7 +1013,8 @@ function renderTail(v) {
   if (ready) {
     nodes.push(h("div", { class: "opening" }, seal(mode, str(sb.state), 44),
       h("div", { class: "serif", text: sandboxName(sb) + " is ready" }),
-      h("p", { text: (own(NET, mode) ? "It can reach " + NET[mode].desc.charAt(0).toLowerCase() + NET[mode].desc.slice(1) + " " : "") + "Every request outside the model is logged. Say what it should do below." })));
+      h("p", { text: isHostAgent(sb) ? "It runs on this computer with your rights, not in a sandbox, and works in its folder itself. Say what it should do below."
+        : (own(NET, mode) ? "It can reach " + NET[mode].desc.charAt(0).toLowerCase() + NET[mode].desc.slice(1) + " " : "") + "Every request outside the model is logged. Say what it should do below." })));
   }
   if (v.offline) nodes.push(h("div", { class: "lost", text: "The live connection dropped. Reconnecting…" }));
   v.tail.replaceChildren(...nodes);
@@ -1254,9 +1258,11 @@ function moreMenu(v) {
   const sb = v.sb;
   if (!sb) return;
   const running = alive(sb);
+  // An agent on this computer works in the folder itself: there is nothing to collect.
+  const collect = isHostAgent(sb) ? [] : [{ icon: "sync", label: "Collect changes now", disabled: !running || !has("collect"), run: () => collectNow(v) }];
   menu(v.moreBtn, [
     { icon: "stop", label: "Stop the turn", disabled: !running || sb.state !== "working" || !has("abort"), run: () => abortTurn(v) },
-    { icon: "sync", label: "Collect changes now", disabled: !running || !has("collect"), run: () => collectNow(v) },
+    ...collect,
     { icon: "search", label: "Search the conversation", hint: "F", run: () => openSearch(v) },
     { icon: "copy", label: "Copy the sandbox ID", run: () => copyText(sb.id, "ID") },
     { icon: "pen", label: "Rename…", disabled: !has("name"), run: () => renameSandbox(v) },
@@ -1265,26 +1271,44 @@ function moreMenu(v) {
     { icon: "trash", label: "Remove…", danger: true, disabled: running, hint: running ? "Stop it first" : "", run: () => sandboxAction(v, "remove") },
   ]);
 }
-async function sandboxAction(v, action) {
+/**
+ * Start, stop or remove the sandbox. confirmHost is the token of the warning the user just
+ * confirmed for a start of an agent on this computer; it goes with that one request only.
+ */
+async function sandboxAction(v, action, confirmHost) {
   if (v.busy || app.signedOut) return;
   const name = clip(v.sb ? sandboxName(v.sb) : v.id, 60);
+  const onHost = isHostAgent(v.sb);
   if (action === "remove") {
-    const yes = await confirmBox("Remove " + name + "?", "Its disk, its event log and any changes not applied to the project folder are deleted for good.", "Remove", true);
+    const yes = await confirmBox("Remove " + name + "?", onHost ? "Its event log and conversation are deleted for good. The folder it worked in stays as it is, with what the agent changed in it." : "Its disk, its event log and any changes not applied to the project folder are deleted for good.", "Remove", true);
     if (!yes) return;
   }
   if (action === "stop" && v.sb && v.sb.state === "working") {
-    const yes = await confirmBox("Stop " + name + "?", "The agent is in the middle of a turn. Its changes are collected as it stops, and the conversation stays here.", "Stop the sandbox");
+    const yes = await confirmBox("Stop " + name + "?", onHost ? "The agent is in the middle of a turn. What it changed so far stays in the folder, and the conversation stays here." : "The agent is in the middle of a turn. Its changes are collected as it stops, and the conversation stays here.", "Stop the sandbox");
     if (!yes) return;
   }
   v.busy = action;
   renderSandbox(v);
   let done = false;
+  let ask = null; // what the daemon wants confirmed before an agent runs on this computer again
   try {
-    if (action === "remove") await api("DELETE", sbPath(v.id)); else await api("POST", sbPath(v.id, action));
+    if (action === "remove") await api("DELETE", sbPath(v.id));
+    else await api("POST", sbPath(v.id, action), action === "start" && confirmHost ? { confirm_host: confirmHost } : undefined);
     done = true;
-  } catch (error) { fail(error); }
+  } catch (error) {
+    const host = obj(obj(error.detail).host);
+    if (action === "start" && !confirmHost && error.code === "host_confirmation_required" && str(host.token)) ask = host;
+    else fail(error);
+  }
   v.busy = "";
   if (app.signedOut) return;
+  if (ask) {
+    if (!v.closed) { v.shown.sandbox = null; renderSandbox(v); }
+    // Every start of an agent on this computer asks again, the first and every later one, with the
+    // daemon's warning and folder: an earlier yes counts for nothing.
+    if ((await confirmHostRun(ask)) && !app.signedOut) sandboxAction(v, "start", str(ask.token));
+    return;
+  }
   if (done && action === "remove") {
     store.set("groundstop-draft-" + v.id, null);
     toast("Sandbox removed");
@@ -1412,12 +1436,18 @@ function updateSandbox(v, sb, versionWarnings) {
   v.name.title = name + (named ? " · " + named : "") + (sb.project ? "\n" + str(sb.project) : "") + "\nDouble-click to rename";
   v.capNet.replaceChildren(netIcon(mode, 15), h("span", { class: "lbl", text: netLabel(mode) }),
     int(network.blocked) ? h("span", { class: "badge", title: plural(int(network.blocked), "request") + " blocked", text: compact(int(network.blocked)) }) : null);
+  const onHost = isHostAgent(sb);
+  v.capNet.title = onHost ? NET.unrestricted.desc : "The seal: what this sandbox can reach, and every request it made";
+  v.hostBanner.hidden = !onHost;
+  v.hostBanner.replaceChildren(...(onHost ? [icon("warn"), h("div", null, h("b", { text: "Runs on this computer, not in a sandbox." }), " ",
+    h("span", { class: "soft" }, "Changes land in ", sb.project ? h("code", { class: "wrap", text: clip(str(sb.project), 600) }) : "its folder", " at once."))] : []));
   v.capFiles.hidden = !pending && !held && !conflicts;
   v.capFiles.replaceChildren(icon("folder"), h("span", { class: "lbl", text: pending ? plural(pending, "change") : "Files" }),
     held || conflicts ? h("span", { class: "badge warn", title: [held ? held + " held" : "", conflicts ? conflicts + " conflicts" : ""].filter(Boolean).join(", "), text: String(held + conflicts) }) : null);
 
   const notes = [];
-  for (const text of (Array.isArray(sb.warnings) ? sb.warnings.map(str) : []).concat(versionWarnings)) if (text && !notes.includes(text)) notes.push(text);
+  // The daemon's own warnings are about its sandbox driver, which an agent on this computer does not use.
+  for (const text of (Array.isArray(sb.warnings) ? sb.warnings.map(str) : []).concat(onHost ? [] : versionWarnings)) if (text && !notes.includes(text)) notes.push(text);
   v.warn.replaceChildren(...notes.map((text) => alertBox("warn", clip(text, 600))));
   v.notices.hidden = notes.length === 0;
 
@@ -1437,7 +1467,8 @@ function updateSandbox(v, sb, versionWarnings) {
   const failed = sb.state === "failed";
   v.offText.replaceChildren(
     h("b", { text: v.busy === "start" ? "Starting…" : v.busy === "remove" ? "Removing…" : failed ? "This sandbox failed" : "This sandbox is stopped" }),
-    failed && sb.error ? clip(str(sb.error), 1000) : "Start it to keep talking. Its disk, its conversation and any changes waiting are kept until you remove it.");
+    failed && sb.error ? clip(str(sb.error), 1000) : onHost ? "Start it to keep talking: you confirm each start, since it runs on this computer. Its conversation is kept until you remove it."
+      : "Start it to keep talking. Its disk, its conversation and any changes waiting are kept until you remove it.");
   updateTitle();
 }
 /**

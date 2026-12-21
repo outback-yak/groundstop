@@ -109,8 +109,9 @@ function openNewSandbox() {
   v.attached = false;
   v.images = [];
   // The seal the sandbox starts with: "" is sealed (or what the folder's sandbox file asks, once
-  // accepted), else a key of START_NET. It is chosen for each sandbox and never remembered: a
-  // seal that was opened once must not open the next sandbox too.
+  // accepted), else a key of START_NET, or "host": no sandbox at all, the agent on this computer
+  // (SPEC 14.1). It is chosen for each sandbox and never remembered: a seal that was opened once
+  // must not open the next sandbox too, and an agent let out once must not be let out again.
   v.net = "";
   v.fileInput = h("input", { type: "file", accept: IMAGE_TYPES.join(","), multiple: true, hidden: true, tabindex: "-1" });
   v.imageTray = h("div", { class: "attach-tray", hidden: true });
@@ -128,6 +129,8 @@ function openNewSandbox() {
   v.tray = h("div", { class: "tray", hidden: true });
   v.problem = h("div", { class: "problem", role: "alert", hidden: true });
   v.recent = h("div", { class: "recent-folders", hidden: true });
+  v.footnote = h("p", { class: "dim small center" });
+  v.lede = h("p", { class: "lede" });
   v.field = h("div", { class: "field", hidden: true, title: "The folder the agent works on, copied into its sandbox." }, icon("folder"), v.path, v.choose, v.recentBtn, v.detach);
   const composer = h("div", { class: "composer hero-composer" }, v.tray, v.field, v.imageTray,
     v.task, v.fileInput,
@@ -135,9 +138,8 @@ function openNewSandbox() {
       v.sealBtn, v.thinkBtn, v.apprBtn, h("span", { class: "spacer" }), v.hint, v.send));
   v.root = h("section", { class: "view" }, h("div", { class: "ov new-page" }, h("div", { class: "ov-inner narrow" },
     h("div", { class: "ov-top" }, h("button", { class: "icon side-toggle", type: "button", "aria-label": "Show sandboxes", "data-side": true }, icon("side")), heroMark()),
-    h("div", { class: "hero" }, v.headline, h("p", { class: "lede", text: "Say what the agent should do, in a folder of yours or a new one. Its work comes back as changes you review." })),
-    composer, v.problem, v.recent,
-    h("p", { class: "dim small center", text: "Without a folder, the agent starts in a new, empty one. A folder you attach is copied into the sandbox, and nothing is written back to it until you apply the changes." }))));
+    h("div", { class: "hero" }, v.headline, v.lede),
+    composer, v.problem, v.recent, v.footnote)));
 
   const start = () => {
     const path = v.attached ? v.path.value.trim() : "";
@@ -153,7 +155,10 @@ function openNewSandbox() {
     } else if (v.task.value.trim()) request.task = v.task.value;
     if (v.thinking) request.thinking = v.thinking;
     if (v.approvals) request.approval_mode = v.approvals;
-    if (own(START_NET, v.net)) request.network = START_NET[v.net].policy;
+    // An agent on this computer has no seal, so it never carries a network policy: the daemon
+    // refuses one. It asks for the host driver, and the start asks the user to confirm.
+    if (v.net === "host") request.driver = "host";
+    else if (own(START_NET, v.net)) request.network = START_NET[v.net].policy;
     startSandbox(v, request, "");
   };
   const usePath = (dir) => { setAttached(v, true); v.path.value = dir; clearAcceptance(v); syncStart(v); v.task.focus(); };
@@ -161,7 +166,7 @@ function openNewSandbox() {
   v.attach.addEventListener("click", () => {
     const folders = recentFolders().filter((dir) => dir !== (v.attached ? v.path.value.trim() : "")).slice(0, 5);
     menu(v.attach, [{ heading: "Attach" },
-      { icon: "folder", label: v.attached ? "Change the sandbox folder" : "Sandbox folder", hint: "A folder of yours, copied into the sandbox", run: () => { setAttached(v, true); v.path.select(); } },
+      { icon: "folder", label: v.attached ? "Change the sandbox folder" : "Sandbox folder", hint: v.net === "host" ? "A folder of yours, which the agent works in itself" : "A folder of yours, copied into the sandbox", run: () => { setAttached(v, true); v.path.select(); } },
       { icon: "image", label: "Images", hint: "PNG, JPEG, GIF or WebP, up to " + MAX_IMAGES + " of 5 MiB each", disabled: v.images.length >= MAX_IMAGES, run: () => v.fileInput.click() }]
       .concat(v.attached ? [{ icon: "x", label: "Remove the folder", hint: "Start in a new, empty folder", run: () => { setAttached(v, false); v.task.focus(); } }] : [])
       .concat(folders.length ? [{ heading: "Recent folders" }].concat(folders.map((dir) => ({ icon: "folder", label: baseName(dir), hint: dir, run: () => usePath(dir) }))) : []),
@@ -213,14 +218,25 @@ function openNewSandbox() {
       clearAcceptance(v);
       syncStart(v);
     };
-    menu(v.sealBtn, [{ heading: "The seal at the start" },
+    const entries = [{ heading: "The seal at the start" },
       { icon: netIcon("sealed", 16), label: "Sealed", hint: folder ? "The model and nothing else, unless the folder's sandbox file asks for more: you are asked first." : NET.sealed.desc, checked: !v.net, run: () => choose("") }]
-      .concat(Object.keys(START_NET).map((key) => ({ icon: netIcon(START_NET[key].policy.mode, 16), label: START_NET[key].label, hint: START_NET[key].desc + (folder ? " Used in place of what the folder's sandbox file asks." : ""), checked: v.net === key, run: () => choose(key) }))),
-      { alignLeft: true });
+      .concat(Object.keys(START_NET).map((key) => ({ icon: netIcon(START_NET[key].policy.mode, 16), label: START_NET[key].label, hint: START_NET[key].desc + (folder ? " Used in place of what the folder's sandbox file asks." : ""), checked: v.net === key, run: () => choose(key) })));
+    // No seal at all, set apart at the end: offered only while the daemon says the setting is on.
+    // Choosing it asks nothing yet; the start does, every time, with the daemon's warning.
+    const host = hostAgentsInfo();
+    if (host && host.allowed) {
+      entries.push("-", { icon: "warn", warn: true, label: "On this computer — not a sandbox", checked: v.net === "host", disabled: !host.ready,
+        hint: host.ready ? "Runs on this Mac with your rights, in the folder itself. Asks every time it starts." : (host.problem ? "Not ready yet: " + clip(host.problem, 300) : "This computer cannot run the agent yet."),
+        run: () => choose("host") });
+    }
+    menu(v.sealBtn, entries, { alignLeft: true });
   });
-  v.apprBtn.addEventListener("click", () => menu(v.apprBtn, [{ heading: "What the agent asks" }].concat(["auto", "ask"].map((mode) => ({ icon: mode === "ask" ? "shield" : "check", label: APPROVE[mode].label, hint: APPROVE[mode].desc, checked: (v.approvals || "auto") === mode, run: () => { v.approvals = mode; store.set("groundstop-approvals", mode); syncStart(v); } }))), { alignLeft: true }));
+  v.apprBtn.addEventListener("click", () => menu(v.apprBtn, [{ heading: "What the agent asks" }].concat(["auto", "ask"].map((mode) => ({ icon: mode === "ask" ? "shield" : "check", label: APPROVE[mode].label, hint: APPROVE[mode].desc, checked: startApprovals(v) === mode, run: () => { v.approvals = mode; store.set("groundstop-approvals", mode); syncStart(v); } }))), { alignLeft: true }));
 
   $("stage").replaceChildren(v.root);
+  // Whether agents may run on this computer changes in Settings or on the command line: ask the
+  // daemon again for this page, so the seal menu offers what it says now.
+  api("GET", "/api/version").then((data) => { app.version = data; if (!v.closed) syncStart(v); }, () => {});
   grow(v.task, 320);
   syncStart(v);
   v.task.focus();
@@ -332,8 +348,16 @@ function openOverview() {
   $("stage").replaceChildren(v.root);
   return v;
 }
+/** What the agent's questions will do: the user's choice, else the daemon's default, which is to ask for an agent on this computer. */
+const startApprovals = (v) => v.approvals || (v.net === "host" ? "ask" : "auto");
 function syncStart(v) {
-  const noDriver = Boolean(app.version) && !app.version.driver;
+  // The choice of this computer goes with the setting: a sandbox is started on this computer only
+  // while the daemon says it may, so when it no longer does, the seal goes back to Sealed.
+  const host = hostAgentsInfo();
+  if (v.net === "host" && !(host && host.allowed && host.ready)) v.net = "";
+  const onHost = v.net === "host";
+  // An agent on this computer needs no virtual machine driver.
+  const noDriver = Boolean(app.version) && !app.version.driver && !onHost;
   v.send.disabled = v.busy || noDriver;
   v.path.disabled = v.busy;
   v.task.disabled = v.busy;
@@ -342,15 +366,27 @@ function syncStart(v) {
   v.sealBtn.disabled = v.busy;
   v.detach.disabled = v.busy;
   v.choose.hidden = !has("choose-folder");
-  const sealKey = (own(START_NET, v.net) ? v.net : "") + "|" + (v.attached && v.path.value.trim() ? "folder" : "");
+  const sealKey = (onHost ? "host" : own(START_NET, v.net) ? v.net : "") + "|" + (v.attached && v.path.value.trim() ? "folder" : "");
   if (v.sealBtn.dataset.key !== sealKey) {
     v.sealBtn.dataset.key = sealKey;
-    v.sealBtn.replaceChildren(netIcon(own(START_NET, v.net) ? START_NET[v.net].policy.mode : "sealed", 17),
-      h("span", { class: "t", text: own(START_NET, v.net) ? START_NET[v.net].short : v.attached && v.path.value.trim() ? "Sealed unless the folder asks" : "Sealed" }));
+    if (onHost) v.sealBtn.replaceChildren(icon("warn"), h("span", { class: "t", text: "On this computer" }));
+    else {
+      v.sealBtn.replaceChildren(netIcon(own(START_NET, v.net) ? START_NET[v.net].policy.mode : "sealed", 17),
+        h("span", { class: "t", text: own(START_NET, v.net) ? START_NET[v.net].short : v.attached && v.path.value.trim() ? "Sealed unless the folder asks" : "Sealed" }));
+    }
+    v.sealBtn.classList.toggle("onhost", onHost);
+    v.sealBtn.title = onHost ? "The agent runs on this computer with your rights, not in a sandbox. Pick Sealed to start it in a sandbox." : "What the sandbox can reach from its first moment. You can change it later, in the sandbox's sidebar.";
+    v.field.title = onHost ? "The folder the agent works in, itself: nothing is copied." : "The folder the agent works on, copied into its sandbox.";
+    setText(v.lede, onHost ? "Say what the agent should do, in a folder of yours or a new one. It works there, with your rights."
+      : "Say what the agent should do, in a folder of yours or a new one. Its work comes back as changes you review.");
+    setText(v.footnote, onHost
+      ? "Without a folder, the agent starts in a new, empty one. On this computer the agent works in the folder itself, so its changes land at once, with no review."
+      : "Without a folder, the agent starts in a new, empty one. A folder you attach is copied into the sandbox, and nothing is written back to it until you apply the changes.");
   }
   v.thinkBtn.replaceChildren(icon("spark"), h("span", { class: "t", text: v.thinking ? "Thinking: " + THINK[v.thinking].label : "Thinking: default" }));
-  v.apprBtn.replaceChildren(icon(v.approvals === "ask" ? "shield" : "check"), h("span", { class: "t", text: v.approvals === "ask" ? "Ask first" : "Auto-approve" }));
-  setText(v.hint, v.busy ? "Starting the sandbox…" : noDriver ? "The daemon cannot start sandboxes" : v.images.length && !v.task.value.trim() ? "Say what to do with the images" : !(v.attached && v.path.value.trim()) ? "Enter to start in a new folder" : "Enter to start");
+  const asks = startApprovals(v) === "ask";
+  v.apprBtn.replaceChildren(icon(asks ? "shield" : "check"), h("span", { class: "t", text: asks ? "Ask first" : "Auto-approve" }));
+  setText(v.hint, v.busy ? (onHost ? "Starting the agent…" : "Starting the sandbox…") : noDriver ? "The daemon cannot start sandboxes" : v.images.length && !v.task.value.trim() ? "Say what to do with the images" : !(v.attached && v.path.value.trim()) ? "Enter to start in a new folder" : "Enter to start");
 }
 async function chooseFolder(v) {
   if (v.choosing) return;
@@ -403,27 +439,48 @@ function showAcceptance(v, request, acceptance, message) {
   v.tray.hidden = false;
   yes.focus();
 }
-async function startSandbox(v, request, accept) {
+/**
+ * Starts the sandbox. accept is the hash of what the folder's sandbox file asks for, once the user
+ * accepted it; confirmHost is the token of the warning the user just confirmed for an agent on
+ * this computer. Neither is kept: a refused or later start asks again.
+ */
+async function startSandbox(v, request, accept, confirmHost) {
   if (v.busy) return;
-  const body = accept ? Object.assign({}, request, { accept: accept }) : request;
+  const body = Object.assign({}, request);
+  if (accept) body.accept = accept;
+  if (confirmHost) body.confirm_host = confirmHost;
   v.busy = true;
   showProblem(v, "");
   syncStart(v);
   let made = null;
+  let ask = null; // what the daemon wants confirmed before an agent runs on this computer
   try {
     made = await api("POST", "/api/v1/sandboxes", body);
     if (request.path) rememberFolder(request.path);
   } catch (error) {
     if (error.status !== 401 && !v.closed) {
       const acceptance = error.detail ? error.detail.acceptance : null;
+      const host = obj(obj(error.detail).host);
       if (error.code === "acceptance_required" && acceptance && typeof acceptance === "object") showAcceptance(v, request, acceptance, error.message);
-      else if (request.network && error.status === 400 && /unknown field "network"/.test(str(error.message))) showProblem(v, "This daemon is older than the web app and cannot start a sandbox with a seal you chose. Start it sealed and change the seal in its sidebar, or move the daemon to this version: groundstop stop, then groundstop start.");
+      else if (request.driver === "host" && error.code === "host_confirmation_required" && str(host.token) && !confirmHost) ask = host;
+      else if (request.driver === "host" && error.code === "host_agents_off") {
+        showProblem(v, "Agents on this computer are switched off. Turn them on in Settings, or start this one in a sandbox.");
+        // The seal menu stops offering it once the page knows.
+        api("GET", "/api/version").then((data) => { app.version = data; if (!v.closed) syncStart(v); }, () => {});
+      } else if (request.network && error.status === 400 && /unknown field "network"/.test(str(error.message))) showProblem(v, "This daemon is older than the web app and cannot start a sandbox with a seal you chose. Start it sealed and change the seal in its sidebar, or move the daemon to this version: groundstop stop, then groundstop start.");
       else showProblem(v, error.message);
     } else if (error.status !== 401) toast(error.message, "error");
   }
   v.busy = false;
   if (app.signedOut) return;
   if (!v.closed) syncStart(v);
+  if (ask) {
+    // Every start of an agent on this computer asks, with the daemon's warning and the folder.
+    // On yes, the same request goes again with the token, once; on no, nothing was made.
+    if ((await confirmHostRun(ask)) && !v.closed && app.view === v && !app.signedOut) startSandbox(v, request, accept, str(ask.token));
+    else if (!v.closed) v.task.focus();
+    return;
+  }
   if (made && isSandbox(made)) {
     store.set("groundstop-draft-new", null);
     if (v.first) {
@@ -677,7 +734,7 @@ function renderBand(v, totals) {
 }
 function renderFleet(v) {
   const list = app.sandboxes;
-  const rows = list.map((sb) => [sb.id, str(sb.name), str(sb.state), str(sb.state_source), str(sb.machine), netMode(sb), str(sb.project), doing(sb), contextPercent(sb.usage), int(obj(sb.usage).output_tokens), int(obj(sb.changes).pending) || int(sb.pending_changes), approvalsOf(sb).length, str(sb.created), app.unread.has(sb.id)]);
+  const rows = list.map((sb) => [sb.id, str(sb.name), str(sb.state), str(sb.state_source), str(sb.machine), netMode(sb), str(sb.driver), str(sb.project), doing(sb), contextPercent(sb.usage), int(obj(sb.usage).output_tokens), int(obj(sb.changes).pending) || int(sb.pending_changes), approvalsOf(sb).length, str(sb.created), app.unread.has(sb.id)]);
   if (!changed(v.shown, "fleet", [app.loaded, rows, Math.floor(Date.now() / 60000)])) return;
   setText(v.fleetCount, app.loaded ? plural(list.length, "sandbox", "sandboxes") : "");
   if (!list.length) {
@@ -692,7 +749,7 @@ function renderFleet(v) {
     const act = doing(sb);
     const pending = int(obj(sb.changes).pending) || int(sb.pending_changes);
     const asks = approvalsOf(sb).length;
-    return h("a", { class: "frow" + (needsYou(sb) ? " need" : ""), href: "/sandboxes/" + sb.id, title: stateText(sb) },
+    return h("a", { class: "frow" + (needsYou(sb) ? " need" : ""), href: "/sandboxes/" + sb.id, title: stateText(sb) + (isHostAgent(sb) ? " · " + HOST_MARK : "") },
       seal(netMode(sb), sb.state),
       h("span", { class: "who" }, h("div", { class: "nm" }, sandboxName(sb), app.unread.has(sb.id) ? h("span", { class: "udot", title: "Something new" }) : null), h("div", { class: "tk", text: clip(str(sb.project), 300) || sb.id })),
       h("span", { class: "act" + (sb.state === "failed" ? " bad" : ""), text: clip(act, 200) || stateText(sb) + (alive(sb) ? "" : "") }),

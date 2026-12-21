@@ -1,6 +1,6 @@
 ---
 name: browser-check
-description: Open a web page, game or 3D scene in the sandbox's headless browser, replay key presses and clicks, take screenshots and get a short report of errors (with file:line), WebGL, frame rate, blank or dark screens, overflow and broken images. Use after every change to HTML, CSS or JavaScript, before saying a page works, and to judge how something looks.
+description: Open a web page, game or 3D scene in {{if .Host}}a{{else}}the sandbox's{{end}} headless browser, replay key presses and clicks, take screenshots and get a short report of errors (with file:line), WebGL, frame rate, blank or dark screens, overflow and broken images. Use after every change to HTML, CSS or JavaScript, before saying a page works, and to judge how something looks.
 ---
 
 # browser-check
@@ -8,13 +8,14 @@ description: Open a web page, game or 3D scene in the sandbox's headless browser
 The checker is your eyes. Run it instead of guessing whether a page works.
 
 ```bash
-node /usr/local/lib/groundstop/pagecheck.mjs index.html
-node /usr/local/lib/groundstop/pagecheck.mjs game/index.html --shot start@3 --key "ArrowUp:1500@3.5" --shot moved@6
-node /usr/local/lib/groundstop/pagecheck.mjs http://localhost:5173/ --size 390x844      # a dev server you started
-node /usr/local/lib/groundstop/pagecheck.mjs --help
+{{.Pagecheck}} index.html
+{{.Pagecheck}} game/index.html --shot start@3 --key "ArrowUp:1500@3.5" --shot moved@6
+{{.Pagecheck}} http://localhost:5173/ --size 390x844      # a dev server you started
+{{.Pagecheck}} --help
 ```
 
 It serves the folder over http with caching off, opens the page, follows the timeline you give, prints a report and exits. It never blocks, so you need no server of your own for plain files.
+{{- if .Host}} It drives the Mac's Google Chrome headless, with the GPU, in a window nobody sees: the user's own browser windows are not touched.{{end}}
 
 | Option | Use |
 |---|---|
@@ -33,7 +34,11 @@ It serves the folder over http with caching off, opens the page, follows the tim
 - `LOOKS BLANK` or `VERY DARK` on a WebGL page usually means: an exception stopped the script, no light reaches a lit material, the camera is inside or facing away from everything, or nothing calls render.
 - `horizontal overflow` names the elements that stick out. Fix their width; do not hide the overflow on body.
 - `HTTP 404` means a wrong path. Paths are relative to the HTML file.
+{{- if .Host}}
+- WebGL is drawn by the Mac's GPU here, so the frame rate is close to what the user will see. A low one is worth fixing.
+{{- else}}
 - WebGL is drawn in software here: 1-10 fps is normal and says nothing about speed on the user's Mac. Wait a few seconds before screenshots of heavy scenes.
+{{- end}}
 
 ## Looking at the result
 
@@ -46,4 +51,10 @@ If you cannot read images, rely on the brightness, contrast and colourfulness nu
 - Run the check before telling anyone something works, and quote its ERRORS line.
 - Fix the first error first, then run the check again.
 - Keep screenshots in `.shots/`; name them after what they show (`menu`, `level1-start`, `night`).
+{{- if .Host}}
+- Do not open pages in the user's browser (`open index.html`) to check them, and do not take screenshots of the user's screen (`screencapture`): the checker is headless and sees only the page.
+- A dev server you start holds a real port on the user's Mac: pick a free one, start it with `job_start`, and stop it with `job_stop` when the check is done.
+- If the checker says playwright-core or Chrome is missing, it prints the command that installs it. Ask the user before running it; do not install other browsers.
+{{- else}}
 - Do not install other browsers or Playwright's own downloads: they cannot run on this Linux.
+{{- end}}

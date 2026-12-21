@@ -276,7 +276,12 @@ const NET = {
   sealed: { label: "Sealed", desc: "The model and nothing else.", long: "Only the model is reachable. Every other request is blocked at the seal and logged, so you can see what the agent tried." },
   gated: { label: "Gated", desc: "The model, plus the hosts you list.", long: "The model, the hosts you list and, if you allow them, the package registries for downloads. Everything else is blocked at the seal and logged." },
   open: { label: "Open", desc: "The model and any public host.", long: "Any public host is reachable, so installs and downloads work, and anything the agent reads can leave. Every request is logged. This computer and private networks stay out of reach." },
+  // Not a seal: the mode of an agent that runs on this computer itself (SPEC 14.1). It is never
+  // offered as a choice in the seal panel, only shown.
+  unrestricted: { label: "Unrestricted", desc: "Not a sandbox: the agent reaches anything this computer can.", long: "This agent runs on this computer, not in a sandbox. It reaches anything this computer can, and Groundstop does not record its requests, so there is no seal to change and no network log." },
 };
+/** How every view marks a sandbox whose agent runs on this computer. */
+const HOST_MARK = "On this computer, not a sandbox";
 const THINK = {
   off: { label: "Off", desc: "Answers straight away. Fastest." },
   low: { label: "Low", desc: "A short think before it acts." },
@@ -297,6 +302,17 @@ const thinkLabel = (level) => (own(THINK, level) ? THINK[level].label : level ? 
 const sandboxName = (sb) => clip(oneLine(str(sb.name)), 300) || sb.id;
 const isSandbox = (sb) => Boolean(sb) && typeof sb === "object" && typeof sb.id === "string" && SANDBOX_ID.test(sb.id);
 const netMode = (sb) => str(obj(sb.network).mode) || str(sb.network_mode);
+/** True for a sandbox whose agent runs on this computer itself, with the user's rights (SPEC 14.1). */
+const isHostAgent = (sb) => Boolean(sb) && str(sb.driver) === "host";
+/**
+ * What the daemon says about agents on this computer: whether the setting is on, whether this
+ * computer can run one and the warning. Null from a daemon that does not say, which offers nothing.
+ */
+function hostAgentsInfo() {
+  const ha = app.version ? app.version.host_agents : null;
+  if (!ha || typeof ha !== "object" || Array.isArray(ha)) return null;
+  return { allowed: ha.allowed === true, ready: ha.ready === true, problem: str(ha.problem), warning: str(ha.warning) };
+}
 const alive = (sb) => sb.machine === "running";
 const approvalsOf = (sb) => arr(sb.approvals).filter((a) => a && typeof a === "object" && (typeof a.id === "string" || typeof a.id === "number"));
 const needsYou = (sb) => alive(sb) && (sb.state === "waiting" || approvalsOf(sb).length > 0);
@@ -328,16 +344,18 @@ function contextPercent(usage) {
 /**
  * The seal. Shape is the sandbox boundary: a closed ring is sealed, a ring with a gate is gated,
  * a broken ring is open. Colour and motion are the agent: an orbit while it works, an amber
- * pulse while it waits, a red cross when it failed, grey when it is stopped.
+ * pulse while it waits, a red cross when it failed, grey when it is stopped. An agent on this
+ * computer has no ring, since it is not in a sandbox: a warning triangle stands in its place.
  */
 function seal(mode, state, size) {
   const px = size || 18;
+  const host = mode === "unrestricted";
   const tone = state === "waiting" ? " t-warn" : state === "failed" ? " t-crit" : state === "stopped" ? " t-off" : "";
-  const label = netLabel(mode) + (state ? " · " + stateLabel(state) : "");
-  const node = s("svg", { class: "seal" + tone, width: px, height: px, viewBox: "0 0 20 20", role: "img", "aria-label": label });
+  const label = (host ? HOST_MARK : netLabel(mode)) + (state ? " · " + stateLabel(state) : "");
+  const node = s("svg", { class: "seal" + (host ? " host" : "") + tone, width: px, height: px, viewBox: "0 0 20 20", role: "img", "aria-label": label });
   const title = s("title");
   title.textContent = label;
-  const ring = s("circle", { class: "ring", cx: 10, cy: 10, r: 6.5 });
+  const ring = host ? s("path", { class: "ring", d: "M10 2.3 17.9 16.3H2.1z", "stroke-linejoin": "round" }) : s("circle", { class: "ring", cx: 10, cy: 10, r: 6.5 });
   if (mode === "open") {
     ring.setAttribute("stroke-dasharray", "6.2 4");
     ring.setAttribute("transform", "rotate(-18 10 10)");
@@ -352,10 +370,13 @@ function seal(mode, state, size) {
     node.append(s("circle", { class: "core warn beat", cx: 10, cy: 10, r: 2.5 }));
   } else if (state === "failed") {
     node.append(s("path", { class: "core crit", d: "M8.2 8.2l3.6 3.6M11.8 8.2l-3.6 3.6" }));
+  } else if (host) {
+    // With no state to show, the triangle carries its exclamation mark, so it reads as a warning.
+    node.append(s("path", { class: "mark", d: "M10 7.4v3.6M10 13.5v.1" }));
   }
   return node;
 }
-/** The network mode on its own: a closed lock (sealed), a filter (gated), the globe (open). */
+/** The network mode on its own: a closed lock (sealed), a filter (gated), the globe (open), a warning (on this computer). */
 function netIcon(mode, size) {
   const px = size || 16;
   const label = netLabel(mode);
@@ -366,6 +387,7 @@ function netIcon(mode, size) {
   if (mode === "sealed") node.append(s("rect", { class: "f", x: 4, y: 9, width: 12, height: 8.3, rx: 2.2 }), s("path", { d: "M6.6 9V6.6a3.4 3.4 0 0 1 6.8 0V9M10 12.3v1.9" }));
   else if (mode === "gated") node.append(s("path", { class: "f", d: "M2.8 3.8h14.4l-5.4 6.5v4.7l-3.6 2v-6.7z" }));
   else if (mode === "open") node.append(s("circle", { class: "f", cx: 10, cy: 10, r: 7.1 }), s("path", { d: "M2.9 10h14.2M10 2.9c2.9 2.7 2.9 11.5 0 14.2M10 2.9c-2.9 2.7-2.9 11.5 0 14.2" }));
+  else if (mode === "unrestricted") node.append(s("path", { class: "f", d: "M10 2.6 17.7 16.4H2.3z" }), s("path", { d: "M10 7.9v3.6M10 13.9v.1" }));
   else node.append(s("circle", { cx: 10, cy: 10, r: 7.1, "stroke-dasharray": "2 3" }));
   return node;
 }
@@ -458,8 +480,13 @@ function openSheet(options) {
   setTimeout(() => { if (!sheet.closed && !card.contains(document.activeElement)) card.focus(); }, 0);
   return sheet;
 }
-/** Ask a yes-or-no question in a sheet. Resolves true only on the button that says yes. */
-function confirmBox(title, text, okLabel, danger) {
+/**
+ * Ask a yes-or-no question in a sheet. Resolves true only on the button that says yes. more may
+ * hold extra, a node shown under the text, and cancelFirst, which puts the focus on Cancel so that
+ * Enter alone never says yes.
+ */
+function confirmBox(title, text, okLabel, danger, more) {
+  const opts = more || {};
   return new Promise((resolve) => {
     let answer = false;
     const sheet = openSheet({ title: title, small: true, onClose: () => resolve(answer) });
@@ -467,9 +494,21 @@ function confirmBox(title, text, okLabel, danger) {
     const cancel = h("button", { class: "btn", type: "button", text: "Cancel" });
     ok.addEventListener("click", () => { answer = true; sheet.close(); });
     cancel.addEventListener("click", () => sheet.close());
-    sheet.body.append(h("p", { class: "soft prose", text: text }), h("div", { class: "row end" }, cancel, ok));
-    setTimeout(() => ok.focus(), 0);
+    sheet.body.append(h("p", { class: "soft prose", text: text }), opts.extra instanceof Node ? opts.extra : null, h("div", { class: "row end" }, cancel, ok));
+    setTimeout(() => (opts.cancelFirst ? cancel : ok).focus(), 0);
   });
+}
+/**
+ * Ask the user to confirm that an agent runs on this computer, with the daemon's own warning and
+ * the folder it names ("" is a new, empty folder). Every start asks: the caller sends the token
+ * once, with the same request, and keeps nothing of it.
+ */
+function confirmHostRun(host) {
+  const folder = str(host.folder);
+  const where = h("div", { class: "hostfolder" }, h("h3", { class: "micro", text: "Folder" }),
+    folder ? h("div", { class: "path" }, h("span", { text: clip(folder, 2000) })) : h("div", { class: "soft", text: "A new, empty folder that Groundstop makes for it" }));
+  const warning = clip(str(host.warning), 2000) || "The agent will run on this computer, not in a sandbox, with your rights. Its changes land in the folder at once, with no review.";
+  return confirmBox("Run this agent on this computer?", warning, "Run on this computer", true, { extra: where, cancelFirst: true });
 }
 
 let openMenu = null;
@@ -481,7 +520,9 @@ function closeMenu() {
   if (was.anchor && was.anchor.isConnected) was.anchor.setAttribute("aria-expanded", "false");
 }
 /**
- * A menu under a button. Entries are {icon, label, run, disabled, danger, checked, hint} or "-".
+ * A menu under a button. Entries are {icon, label, run, disabled, danger, warn, checked, hint} or
+ * "-". A warn entry has its icon in the warning colour and its hint shown in full: a warning is
+ * there to be read, not cut short.
  * Arrow keys move, Enter picks, Escape closes.
  */
 function menu(anchor, entries, opts) {
@@ -491,7 +532,7 @@ function menu(anchor, entries, opts) {
   for (const entry of entries) {
     if (entry === "-") { node.append(h("hr")); continue; }
     if (entry.heading) { node.append(h("div", { class: "menu-h micro", text: entry.heading })); continue; }
-    const button = h("button", { type: "button", role: entry.checked != null ? "menuitemradio" : "menuitem", class: (entry.danger ? "danger" : "") + (entry.checked ? " on" : ""), disabled: entry.disabled, "aria-checked": entry.checked != null ? String(Boolean(entry.checked)) : null },
+    const button = h("button", { type: "button", role: entry.checked != null ? "menuitemradio" : "menuitem", class: (entry.danger ? "danger" : "") + (entry.warn ? " warn" : "") + (entry.checked ? " on" : ""), disabled: entry.disabled, "aria-checked": entry.checked != null ? String(Boolean(entry.checked)) : null },
       entry.icon ? (entry.icon instanceof Node ? entry.icon : icon(entry.icon)) : h("span", { class: "noi" }),
       h("span", { class: "ml" }, h("span", { text: entry.label }), entry.hint ? h("span", { class: "mh", text: entry.hint }) : null),
       entry.checked ? icon("check", "tick") : null);

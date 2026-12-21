@@ -2,7 +2,7 @@
 // (SPEC section 3.1). The file is written by the user, never by a project,
 // so nothing in it needs acceptance.
 //
-// This package reads the [web], [naming], [models] and [gondolin] tables, and says
+// This package reads the [web], [naming], [models], [host_agents] and [gondolin] tables, and says
 // where the data directory is, in which the driver's parts are found when [gondolin]
 // does not name them. The [providers] table
 // is package provider's. Tables it does not know belong to parts that are
@@ -32,10 +32,19 @@ const (
 
 // Config is the host configuration.
 type Config struct {
-	Web      Web
-	Naming   Naming
-	Models   Models
-	Gondolin Gondolin
+	Web        Web
+	Naming     Naming
+	Models     Models
+	HostAgents HostAgents
+	Gondolin   Gondolin
+}
+
+// HostAgents is the [host_agents] table (SPEC 14.1).
+type HostAgents struct {
+	// Allowed lets a sandbox run its agent on this computer itself, with
+	// the user's rights, when the user confirms it as it starts. It is off
+	// unless the user turns it on.
+	Allowed bool
 }
 
 // Models is the [models] table.
@@ -268,6 +277,22 @@ func load(path string) (Config, error) {
 				return Defaults(), fmt.Errorf(`%s: naming.mode must be "model", "task" or "folder"`, path)
 			}
 			cfg.Naming.Mode = s
+		}
+	}
+	if v, ok := raw["host_agents"]; ok {
+		table, ok := v.(map[string]any)
+		if !ok {
+			return Defaults(), fmt.Errorf("%s: host_agents must be a table", path)
+		}
+		for key, value := range table {
+			b, isBool := value.(bool)
+			switch {
+			case key != "allowed":
+				return Defaults(), fmt.Errorf("%s: host_agents.%s is not a setting this version knows (allowed)", path, key)
+			case !isBool:
+				return Defaults(), fmt.Errorf("%s: host_agents.allowed must be true or false", path)
+			}
+			cfg.HostAgents.Allowed = b
 		}
 	}
 	if v, ok := raw["models"]; ok {

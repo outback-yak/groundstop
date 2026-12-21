@@ -2,15 +2,11 @@ package gondolin
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"time"
 
-	"github.com/outback-yak/groundstop/internal/modelcatalog"
-	"github.com/outback-yak/groundstop/internal/modelrunner"
+	"github.com/outback-yak/groundstop/internal/piconfig"
 	"github.com/outback-yak/groundstop/internal/piext"
 )
 
@@ -83,102 +79,10 @@ func extFiles() map[string]any {
 }
 
 // guestModels returns the two files the guest's pi is configured with: its
-// list of models, which holds the sandbox's one model under the provider
-// "sandbox", and its settings.
-//
-// What is said about the model comes from Groundstop's catalog and from the
-// model server itself, which is asked how much context it was started with
-// and in which field it takes a thinking budget. A model list in pi's own
-// format that host configuration names (gondolin.pi_models) is asked first.
+// list of models, which holds the sandbox's one model, and its settings
+// (package piconfig). The guest calls the model by the gateway's name; the
+// model server itself is asked how it was started.
 func (m *machine) guestModels(ctx context.Context) (models, settings string, err error) {
-	id := m.cfg.Model.ID
-	entry, known := modelcatalog.Lookup(id)
-	if !known {
-		entry = modelcatalog.Default()
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	server := modelrunner.Describe(probeCtx, fmt.Sprintf("http://%s:%d", m.cfg.Model.Host, m.cfg.Model.Port), id)
-	cancel()
-
-	model := entry.PiModel(id, server)
-	if path := m.drv.cfg.PiModels; path != "" {
-		found, err := hostModel(path, id)
-		if err != nil {
-			return "", "", err
-		}
-		if found != nil {
-			model = withServer(found, server)
-		}
-	}
-	b, err := json.Marshal(map[string]any{"providers": map[string]any{"sandbox": map[string]any{
-		"api": "openai-completions", "baseUrl": "http://" + modelHost + "/v1", "apiKey": "sandbox-placeholder",
-		"models": []any{model},
-	}}})
-	if err != nil {
-		return "", "", err
-	}
-	set := map[string]any{"enableInstallTelemetry": false, "quietStartup": true}
-	for k, v := range entry.PiSettings() {
-		set[k] = v
-	}
-	sb, err := json.Marshal(set)
-	return string(b), string(sb), err
-}
-
-// withServer fits a model entry in pi's format to the server that answers:
-// the server's context when it is the smaller one, no images when the
-// server reads none, and its budget field where the entry names one.
-func withServer(model map[string]any, s modelcatalog.Server) map[string]any {
-	if window, ok := model["contextWindow"].(float64); ok && s.ContextWindow > 0 && float64(s.ContextWindow) < window {
-		model["contextWindow"] = s.ContextWindow
-	}
-	if input, ok := model["input"].([]any); ok && s.TextOnly {
-		kept := make([]any, 0, len(input))
-		for _, kind := range input {
-			if kind != "image" {
-				kept = append(kept, kind)
-			}
-		}
-		model["input"] = kept
-	}
-	if compat, ok := model["compat"].(map[string]any); ok && s.BudgetField != "" {
-		if _, names := compat["thinkingTokenBudgetField"]; names {
-			compat["thinkingTokenBudgetField"] = s.BudgetField
-		}
-	}
-	return model
-}
-
-// hostModel finds a model in a list of pi's format. A model that more than
-// one provider lists is taken from the first provider by name, so that the
-// answer is the same every time.
-func hostModel(path, id string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var file struct {
-		Providers map[string]struct {
-			Models []map[string]any `json:"models"`
-		} `json:"providers"`
-	}
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	names := make([]string, 0, len(file.Providers))
-	for name := range file.Providers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		for _, model := range file.Providers[name].Models {
-			if model["id"] == id {
-				return model, nil
-			}
-		}
-	}
-	return nil, nil
+	server := fmt.Sprintf("http://%s:%d", m.cfg.Model.Host, m.cfg.Model.Port)
+	return piconfig.Files(ctx, m.cfg.Model.ID, server, "http://"+modelHost+"/v1", m.drv.cfg.PiModels)
 }

@@ -35,6 +35,8 @@
 //
 // Every intervention is a "groundstop-kit" custom message (pi reports it as an entry_appended event,
 // which the supervisor passes on), and a line in /tmp/groundstop-kit.jsonl that the eval suite reads.
+// On the host (GROUNDSTOP_PLACE=host, SPEC 14.1) the log and the jobs' output live in the sandbox's
+// own folder (GROUNDSTOP_KIT_LOG, GROUNDSTOP_JOBS_DIR), since agents there share one /tmp.
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -455,7 +457,9 @@ function tzOffset(tz: string): number {
   return (m[1] === "-" ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3] ?? 0));
 }
 const OFFSET = tzOffset(process.env.TZ ?? "");
-const clockTime = (ms: number) => new Date(ms + OFFSET * 60000).toISOString().slice(11, 16);
+// On the host Node knows the Mac's zone itself; a guest has only the POSIX string.
+const clockTime = (ms: number) =>
+  process.env.GROUNDSTOP_PLACE === "host" ? new Date(ms).toTimeString().slice(0, 5) : new Date(ms + OFFSET * 60000).toISOString().slice(11, 16);
 function untilMs(): number | null {
   const raw = process.env.GROUNDSTOP_UNTIL;
   const ms = raw ? Date.parse(raw) : NaN;
@@ -468,7 +472,7 @@ function duration(ms: number): string {
 
 // ---------- background jobs ----------
 
-const JOBS_DIR = "/tmp/groundstop-jobs";
+const JOBS_DIR = process.env.GROUNDSTOP_JOBS_DIR || "/tmp/groundstop-jobs";
 const MAX_JOBS = 8;
 type Job = { id: number; command: string; pid: number; log: string; started: number; exit: number | null; signal: string | null; ended: number | null; done: Promise<void> };
 
@@ -796,9 +800,13 @@ function registerJobs(pi: any) {
       const shell = fs.existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh";
       const child = spawn(shell, ["-c", command], { cwd: root, detached: true, stdio: ["ignore", fd, fd], env: process.env });
       fs.closeSync(fd);
+      // The job's process group, for whoever ends the agent by force (the host driver reads it).
+      const pidFile = path.join(JOBS_DIR, `${id}.pid`);
+      if (child.pid) fs.writeFileSync(pidFile, String(child.pid));
       const job: Job = { id, command, pid: child.pid ?? -1, log: logFile, started: Date.now(), exit: null, signal: null, ended: null, done: Promise.resolve() };
       job.done = new Promise<void>((resolve) => {
         child.on("exit", (code, sig) => {
+          fs.rmSync(pidFile, { force: true });
           job.exit = code;
           job.signal = sig;
           job.ended = Date.now();

@@ -65,7 +65,7 @@ func (d *Daemon) handler() http.Handler {
 			if !method(w, r, http.MethodGet) {
 				return
 			}
-			d.handleVersion(w)
+			d.handleVersion(w, r)
 			return
 		}
 		if !strings.HasPrefix(path, prefix+"/") {
@@ -150,7 +150,7 @@ func (d *Daemon) routeSandboxes(w http.ResponseWriter, r *http.Request, rest []s
 		}
 	case len(rest) == 2 && rest[1] == "start":
 		if method(w, r, http.MethodPost) {
-			d.handleStart(w, id)
+			d.handleStart(w, r, id)
 		}
 	default:
 		// The routes of the sandbox's features (channel.go, network.go,
@@ -168,12 +168,14 @@ func (d *Daemon) routeSandboxes(w http.ResponseWriter, r *http.Request, rest []s
 	}
 }
 
-func (d *Daemon) handleVersion(w http.ResponseWriter) {
+func (d *Daemon) handleVersion(w http.ResponseWriter, r *http.Request) {
 	v := api.Version{Daemon: version.Version, Build: version.Build(), API: version.API, SandboxFile: version.SandboxFile}
 	if d.driver != nil {
 		v.Driver, v.Isolation = d.driver.Name, string(d.driver.Isolation)
 		v.Warnings = d.driverWarnings()
 	}
+	ha := d.hostAgents(r.Context())
+	v.HostAgents = &ha
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -188,21 +190,44 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The driver is the daemon's choice, made when it was started. A request
-	// may name it, but cannot choose another.
-	if d.driver == nil {
-		writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable,
-			"Groundstop has no virtual machine driver for this platform yet (it has one for macOS on Apple silicon), "+
-				"so it cannot start a real sandbox. To try the process model without any isolation, start the daemon with --driver fake.")
-		return
-	}
-	if req.Driver != "" && req.Driver != d.driver.Name {
-		writeError(w, http.StatusBadRequest, api.CodeDriverUnavailable,
-			fmt.Sprintf("the daemon was started with the driver %q, not %q", d.driver.Name, req.Driver))
-		return
-	}
-	if err := d.driverReady(); err != nil {
-		writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable, notSetUp(d.driver.Name, err))
-		return
+	// may name it, but cannot choose another, except the host driver: the
+	// user's own choice to run the agent on this computer, which they
+	// confirm on every start (SPEC 14.1, host_agents.go).
+	onHost := req.Driver == drivers.Host
+	if !onHost {
+		if d.driver == nil {
+			writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable,
+				"Groundstop has no virtual machine driver for this platform yet (it has one for macOS on Apple silicon), "+
+					"so it cannot start a real sandbox. To try the process model without any isolation, start the daemon with --driver fake.")
+			return
+		}
+		if req.Driver != "" && req.Driver != d.driver.Name {
+			writeError(w, http.StatusBadRequest, api.CodeDriverUnavailable,
+				fmt.Sprintf("the daemon was started with the driver %q, not %q", d.driver.Name, req.Driver))
+			return
+		}
+		if err := d.driverReady(); err != nil {
+			writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable, notSetUp(d.driver.Name, err))
+			return
+		}
+	} else {
+		if req.Network != nil {
+			writeError(w, http.StatusBadRequest, api.CodeBadRequest, "an agent on this computer has no network policy; leave network out")
+			return
+		}
+		// Asked before anything is made, so a refused request leaves no
+		// new folder behind.
+		if s := d.hostAgents(r.Context()); !s.Allowed || !s.Ready {
+			writeAPIError(w, d.checkHostStart(r.Context(), "", "", req.ConfirmHost))
+			return
+		}
+		// A new, empty folder is confirmed as such before it is made.
+		if req.Scratch {
+			if apiErr := d.checkHostStart(r.Context(), "", "", req.ConfirmHost); apiErr != nil {
+				writeAPIError(w, apiErr)
+				return
+			}
+		}
 	}
 
 	// Read the sandbox file. It is untrusted input: anything not understood
@@ -257,8 +282,12 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = loaded.File.CheckImage(req.AllowTags)
 	}
-	if err == nil && loaded.File.Workspace.Mode == sandboxfile.ModeMount && !d.driver.MountMode {
-		err = fmt.Errorf("the driver %q does not offer workspace.mode = \"mount\"", d.driver.Name)
+	if err == nil && loaded.File.Workspace.Mode == sandboxfile.ModeMount && (onHost || !d.driver.MountMode) {
+		if onHost {
+			err = errors.New("an agent on this computer works in the folder itself; leave workspace.mode out")
+		} else {
+			err = fmt.Errorf("the driver %q does not offer workspace.mode = \"mount\"", d.driver.Name)
+		}
 	}
 	if err != nil {
 		d.dropScratch(scratch)
@@ -299,17 +328,41 @@ func (d *Daemon) handleCreate(w http.ResponseWriter, r *http.Request) {
 		net = &chosen
 		loaded.File.Network = sandboxfile.Defaults().Network
 	}
+	if onHost {
+		// Nothing of the file's network or apply settings applies to an
+		// agent on this computer, so nothing of them is asked; the folder
+		// is what the user confirms, with the warning.
+		folder := loaded.File.Workspace.Source
+		if scratch != "" {
+			folder = ""
+		}
+		if apiErr := d.checkHostStart(r.Context(), folder, "", req.ConfirmHost); apiErr != nil {
+			d.dropScratch(scratch)
+			writeAPIError(w, apiErr)
+			return
+		}
+		loaded.File.Network = sandboxfile.Defaults().Network
+		net = &store.NetStatus{Mode: store.NetUnrestricted}
+		if req.ApprovalMode == "" {
+			req.ApprovalMode = store.ApprovalAsk
+		}
+	}
 	mode := d.namingMode()
 	name := initialName(fileName, loaded.File.Name, loaded.File.Agent.Task, mode)
 	id, apiErr := d.acceptAndCreate(loaded, req.Accept, agentStart{
 		Thinking: req.Thinking, ApprovalMode: req.ApprovalMode, Name: name, Net: net, Provider: req.Provider,
+		OnHost: onHost,
 	})
 	if apiErr != nil {
 		d.dropScratch(scratch)
 		writeAPIError(w, apiErr)
 		return
 	}
-	d.log.Info("sandbox created", "sandbox", id, "driver", d.driver.Name)
+	if onHost {
+		d.log.Warn("sandbox created to run on this computer, as the user confirmed", "sandbox", id, "driver", drivers.Host)
+	} else {
+		d.log.Info("sandbox created", "sandbox", id, "driver", d.driver.Name)
+	}
 	// A sandbox started with a task is named now, while its machine boots.
 	if mode == hostconfig.NamingModel && name.Source == store.NameFromDefault && name.Basis == store.BasisTask {
 		go d.generateName(id, loaded.File.Agent.Task)
@@ -343,6 +396,9 @@ type agentStart struct {
 	// Provider is the model provider the user chose, in place of the
 	// sandbox file's.
 	Provider string
+	// OnHost runs the agent on this computer itself, as the user confirmed
+	// (SPEC 14.1).
+	OnHost bool
 }
 
 // checkChosenProvider checks a provider the user chose for a new sandbox:
@@ -388,7 +444,7 @@ func (d *Daemon) acceptAndCreate(loaded *sandboxfile.Loaded, accept string, star
 	// access take effect only if the user accepted exactly these values:
 	// with this request, or earlier for this file.
 	acceptedHash := ""
-	if fields := loaded.Widening(d.opt.Providers); len(fields) > 0 {
+	if fields := loaded.Widening(d.opt.Providers); len(fields) > 0 && !start.OnHost {
 		hash := loaded.Hash(d.opt.Providers)
 		ok := accept == hash
 		if !ok && accept == "" {
@@ -451,8 +507,12 @@ func (d *Daemon) createSandbox(loaded *sandboxfile.Loaded, acceptedHash string, 
 	}
 	defer lock.Close() // the supervisor holds its own reference by then
 
+	driverName := drivers.Host
+	if !start.OnHost {
+		driverName = d.driver.Name
+	}
 	meta := store.Meta{
-		V: 1, ID: id, Created: store.Now(), Driver: d.driver.Name,
+		V: 1, ID: id, Created: store.Now(), Driver: driverName,
 		File: loaded.Path, AcceptedHash: acceptedHash,
 		Limits: d.opt.Limits, EventLogBytes: d.opt.EventLogBytes,
 		Thinking: start.Thinking, ApprovalMode: start.ApprovalMode,
@@ -531,7 +591,17 @@ func (d *Daemon) handleStop(w http.ResponseWriter, id string) {
 // POST /v1/sandboxes/{id}/start (SPEC 5). The machine boots from the same
 // disk with the sandbox file stored at creation, so nothing is asked again.
 // Starting a sandbox that is already on succeeds.
-func (d *Daemon) handleStart(w http.ResponseWriter, id string) {
+func (d *Daemon) handleStart(w http.ResponseWriter, r *http.Request, id string) {
+	// The body is optional: only an agent on this computer needs one.
+	var req api.StartRequest
+	if r.ContentLength != 0 {
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, api.CodeBadRequest, "the request body is not a valid start request: "+err.Error())
+			return
+		}
+	}
 	dir := d.layout.Sandbox(id)
 	meta, err := store.ReadMeta(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -544,8 +614,24 @@ func (d *Daemon) handleStart(w http.ResponseWriter, id string) {
 	}
 	// The driver is the daemon's choice (SPEC 14). A sandbox made with
 	// another driver is not started behind the user's back, least of all
-	// one made with the driver that isolates nothing.
-	if d.driver == nil || d.driver.Name != meta.Driver {
+	// one made with the driver that isolates nothing. An agent on this
+	// computer starts only with the setting on and the user's confirmation,
+	// again (SPEC 14.1).
+	if meta.Driver == drivers.Host {
+		lock, err := flock.TryLock(filepath.Join(dir, store.LockFile))
+		if err == nil {
+			lock.Close() // off: it is asked below whether it may start
+			spec, err := store.ReadSpec(dir)
+			if err != nil {
+				writeError(w, http.StatusConflict, api.CodeInternal, "the sandbox file cannot be read; the sandbox cannot be started, only removed")
+				return
+			}
+			if apiErr := d.checkHostStart(r.Context(), spec.Workspace.Source, id, req.ConfirmHost); apiErr != nil {
+				writeAPIError(w, apiErr)
+				return
+			}
+		}
+	} else if d.driver == nil || d.driver.Name != meta.Driver {
 		have := "no driver"
 		if d.driver != nil {
 			have = fmt.Sprintf("the driver %q", d.driver.Name)
@@ -554,9 +640,11 @@ func (d *Daemon) handleStart(w http.ResponseWriter, id string) {
 			fmt.Sprintf("this sandbox was made with the driver %q, and the daemon was started with %s", meta.Driver, have))
 		return
 	}
-	if err := d.driverReady(); err != nil {
-		writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable, notSetUp(d.driver.Name, err))
-		return
+	if meta.Driver != drivers.Host {
+		if err := d.driverReady(); err != nil {
+			writeError(w, http.StatusServiceUnavailable, api.CodeDriverUnavailable, notSetUp(d.driver.Name, err))
+			return
+		}
 	}
 	lock, err := flock.TryLock(filepath.Join(dir, store.LockFile))
 	switch {

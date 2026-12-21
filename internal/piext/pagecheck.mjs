@@ -46,12 +46,24 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!opt.shots.length) opt.shots.push({ t: 3, name: 'page' });
 
-// playwright-core is installed globally in the sandbox; Node finds it from this file's folder.
+// playwright-core is installed globally in the sandbox; Node finds it from this file's folder. On the
+// host the driver names a copy it found (GROUNDSTOP_PLAYWRIGHT), and says where one would go.
 let chromium;
+const playwrightAt = [process.env.GROUNDSTOP_PLAYWRIGHT, '/usr/local/lib/node_modules/playwright-core'].filter(Boolean);
 try { ({ chromium } = await import('playwright-core')); }
 catch {
-  try { ({ chromium } = await import('/usr/local/lib/node_modules/playwright-core/index.mjs')); }
-  catch { fail('playwright-core is not installed here; this image has no headless browser'); }
+  for (const dir of playwrightAt) {
+    try { ({ chromium } = await import(path.join(dir, 'index.mjs'))); break; } catch {}
+  }
+  if (!chromium) {
+    if (process.platform === 'darwin') {
+      const prefix = process.env.GROUNDSTOP_PLAYWRIGHT_PREFIX;
+      fail('playwright-core is not installed on this Mac. With the user\'s OK, install it once with:\n  ' +
+        (prefix ? `npm install --prefix ${JSON.stringify(prefix)} playwright-core` : 'npm install -g playwright-core') +
+        '\nIt drives the Mac\'s Google Chrome and downloads no browser.');
+    }
+    fail('playwright-core is not installed here; this image has no headless browser');
+  }
 }
 
 // What to open: a URL as it is, or a file served from the root folder.
@@ -114,13 +126,20 @@ function pngStats(buf) {
 
 const errors = [];
 const linux = process.platform === 'linux';
-const browser = await chromium.launch(linux
+const launchOptions = linux
   ? { executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=gl-egl', '--ignore-gpu-blocklist',
       '--autoplay-policy=no-user-gesture-required',
       // no calls home: Chromium's component updater and time checks otherwise try Google at start
       '--disable-component-update', '--disable-background-networking', '--disable-features=NetworkTimeServiceQuerying',
       '--no-first-run', '--no-default-browser-check'] }
-  : { channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  : { channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] };
+let browser;
+try { browser = await chromium.launch(launchOptions); }
+catch (err) {
+  if (!linux && /chrome|executable|channel/i.test(String(err?.message ?? err)))
+    fail('Google Chrome was not found on this Mac. The checker drives the installed Chrome (it downloads no browser): ask the user to install Chrome, or check the page another way.');
+  throw err;
+}
 const page = await browser.newPage({ viewport: { width: opt.size[0], height: opt.size[1] } });
 page.setDefaultTimeout(linux ? 90000 : 30000);
 // count the frames the page asks for, so the report can say how fast it drew here

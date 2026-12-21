@@ -15,7 +15,7 @@ and this document has a bug.
 | **daemon** | `groundstop daemon`, kept running by the login service (launchd or systemd) | Serves the API under `/v1` on `groundstop.sock`. Starts supervisors, model servers and the web app, and lets go of them. Keeps no sandbox state in memory: the list of sandboxes is the `sandboxes/` folder. |
 | **supervisor** | `groundstop` re-executed by the daemon, one per sandbox, in a session of its own | Owns one sandbox: holds its lock, runs the machine through a driver, is the only reader of bytes from the guest and the only writer of the sandbox's event log. Survives the daemon. |
 | **web app** | `groundstop web serve`, started by the daemon on request | Optional. Serves the page on `127.0.0.1`, signs browsers in with one-use codes, and passes a signed-in page's calls to the daemon's socket under `/api`. Stops when idle. |
-| **driver** | Code inside the supervisor | Creates, starts and stops one machine. `gondolin` runs a libkrun virtual machine; `fake` runs a plain process and isolates nothing (tests only). |
+| **driver** | Code inside the supervisor | Creates, starts and stops one machine. `gondolin` runs a libkrun virtual machine; `fake` runs a plain process and isolates nothing (tests only); `host` runs pi itself on this computer, in the project folder, for a sandbox the user confirmed (SPEC 14.1, below). |
 | **gondolind** | Gondolin's native host engine, a child of the supervisor | Runs the machine (through the libkrun runner) and everything on its host side: the guest's network stack, the file server, and processes in the guest. Driven over CBOR frames on its standard input and output; exits when that input closes, so the machine dies with its supervisor. |
 | **gateway** | Code inside the supervisor (`internal/gateway`) | Decides every request the guest makes: the model call, a host the policy allows, or a refusal. Decides only; `gondolind` carries the request. |
 | **guest** | The virtual machine | Alpine Linux on a copy-on-write clone of the base disk. pi runs as root in RPC mode in `/workspace`, with the agent from the data directory at `/opt` and Groundstop's extensions at `/usr/local/lib/groundstop`, both read-only. Everything in it is hostile. |
@@ -222,6 +222,28 @@ embedded in the binary (`internal/piext`), are loaded into pi and no others:
   user when it is `ask`. It is a courtesy, not a control.
 - `kit.ts` repairs and guards tool calls of models weaker than the ones pi was tuned on.
 
+The skills (`internal/piext/skills`) are Go templates, written out for the place pi runs
+(`piext.FilesFor(piext.Guest|piext.Host, dir)`): a guest gets the Linux advice, an agent on
+this computer gets the macOS advice, `bin/checkpoint`, `bin/pagecheck` and the `macos-tools`
+skill. `environment.ts`, `gate.ts` and `kit.ts` read `GROUNDSTOP_PLACE` and change their words
+and their approval patterns to match; `TestPlaces` keeps each place free of the other's advice.
+
+### Agents on this computer
+
+A sandbox created with `"driver": "host"` (SPEC 14.1) records `host` in `sandbox.json`, and its
+supervisor opens that driver instead of the daemon's (`internal/driver/host`). The driver runs
+`node <agent>/bin/pi --mode rpc` as a child of the supervisor in a process group of its own, with
+the project folder as its working directory, and the same pi adapter on its standard input and
+output. Its parts live in the sandbox's folder under `host/`: the extensions and skills rendered
+for this place (`lib/`), pi's own configuration (`pi/`, so the user's `~/.pi` is never read),
+the kit's log, the jobs it started, and the bare repository of `checkpoint`
+(`checkpoints.git`, whose work tree is the project). Its environment is the login shell's,
+read once with `$SHELL -l -i -c env`, without names that look like secrets. The supervisor knows
+such a sandbox has no machine to snapshot, no gateway and no change sets: it skips the baseline,
+reports the network as `unrestricted` and refuses network changes. The daemon decides the
+setting and the confirmation (`internal/daemon/host_agents.go`): readiness is cached for 30 s,
+and the token is a hash of the folder, asked for at every create and start.
+
 What pi is told about its model comes from `internal/modelcatalog` (context window, longest
 reply, images, thinking budgets, how to ask for thinking), in which a recipe's `[agent]` table
 is asked before the entries built into the binary, combined with what `modelrunner.Describe`
@@ -257,7 +279,7 @@ Every package under `internal/` has a doc comment; these lines are short forms o
 - `modelrunner`: starts and stops a local provider's model server and the download of its
   files, and asks a server what it serves.
 - `hostinfo`: processors, memory and disk space, from the standard library.
-- `hostconfig`: the `[web]`, `[naming]`, `[models]` and `[gondolin]` tables of `config.toml`,
+- `hostconfig`: the `[web]`, `[naming]`, `[models]`, `[host_agents]` and `[gondolin]` tables of `config.toml`,
   and where the data directory is.
 - `statedir`: finds and prepares the state directory.
 
@@ -298,12 +320,17 @@ Every package under `internal/` has a doc comment; these lines are short forms o
   (`groundstop image build` and `image agent`). It is not the image store of SPEC section 14.
 - `driver/gondolin`: the virtual machine driver on Gondolin's native engine.
 - `driver/fake`: a driver that runs a plain process; no isolation, for tests.
+- `driver/host`: runs pi on this computer itself, in the project folder, for a sandbox the user
+  confirmed (SPEC 14.1); no isolation, and never a daemon's default.
+- `piconfig`: pi's `models.json` and `settings.json` for a sandbox, shared by the drivers that
+  run pi.
 - `gondolind`: the controller end of `gondolind`'s protocol: frames, requests, processes and
   files in the guest, hook calls.
 - `cbor`: the part of CBOR that protocol uses.
 - `gateway`: what a guest may reach, and the check of a model request.
 - `piadapter`: pi as a sandbox's agent, translated into the guest protocol.
-- `piext`: the pi extensions embedded in the binary.
+- `piext`: the pi extensions and skills embedded in the binary, written out for the guest or for
+  this computer.
 - `modelcatalog`: what Groundstop knows about each model it serves to agents.
 
 **Measuring**

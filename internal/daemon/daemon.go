@@ -73,6 +73,10 @@ type Daemon struct {
 	driverMu  sync.Mutex
 	driverErr error
 
+	// hostReadiness keeps for a while whether agents can run on this
+	// computer itself (host_agents.go).
+	hostReadiness hostReadiness
+
 	// createMu makes sandbox creation one at a time. It guards no state:
 	// it only keeps two requests from racing on the acceptance record.
 	createMu sync.Mutex
@@ -246,6 +250,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if err := lock.Truncate(0); err == nil {
 		_, _ = lock.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
 	}
+
+	// Whether an agent can run on this computer itself is found out now,
+	// when that is switched on: it runs the user's login shell, which
+	// GET /version would otherwise wait for.
+	go d.hostAgents(ctx)
 
 	// The lock is ours, so a socket file found here belongs to a daemon
 	// that is gone.

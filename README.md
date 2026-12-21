@@ -320,6 +320,33 @@ web app has, plus what takes what memory and disk, tokens by model, and dictatio
 - `groundstop help`, `groundstop help web` and `groundstop help sandbox stop` explain the rest.
   `groundstop help tour` and `groundstop help extend` are two pages to read once.
 
+### Agents on this computer, not in a sandbox
+
+Some work needs the Mac itself: Xcode and its simulators, Homebrew's tools, your Chrome with its
+GPU. For that, a sandbox can run its agent on this computer instead of in a virtual machine
+(SPEC section 14.1). **It is not a sandbox.** The agent has your rights: it can read and change
+any of your files, use your accounts and keys, and reach anything on the network, and it works
+in the folder itself, so its changes land at once with no review. Groundstop neither limits nor
+records what it does.
+
+It is off until you turn it on, after reading that warning:
+
+```bash
+groundstop settings host-agents on
+```
+
+(or Settings in the web app or the Mac app). Then pick **On this computer** in the composer's seal
+menu, or:
+
+```bash
+groundstop run --host
+```
+
+Every start asks again, with the warning and the folder; nothing of the answer is remembered. The
+agent is told where it runs and gets skills written for the Mac (`macos-tools`, `checkpoint`
+instead of commits to your repository, `pagecheck` with your Chrome). It needs Node.js 22.19 or
+later on your `PATH`. Turn it off with `groundstop settings host-agents off`.
+
 ## Real sandboxes: the `gondolin` driver
 
 With this driver a sandbox is a libkrun virtual machine run by
@@ -447,7 +474,7 @@ listed, but no sandbox can use one yet, because the gateway does not handle secr
   `web start|stop`, `sandbox run|ls|show|rename|events|chat|send|stop|start|rm` and the agent,
   network and workspace commands of [docs/API.md](docs/API.md), `provider
   ls|add|rm|start|stop|log|download`, `model ls|show|add|pull|check|start|stop|log|edit|rm`,
-  `runtime ls|install|update|use|rm|trust`, `image agent|build|ls`, `doctor`, `daemon`,
+  `runtime ls|install|update|use|rm|trust`, `image agent|build|ls`, `settings`, `doctor`, `daemon`,
   `version` and `help`. Every command accepts `--json`. Exit codes are those of SPEC
   section 12: 0 success, 1 failure, 2 usage error, 3 the daemon is not running, 4 waiting on
   the user.

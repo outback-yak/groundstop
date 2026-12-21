@@ -4,6 +4,7 @@
    motion. Colour otherwise means state: green done, amber waiting, red failed or blocked.
    The Seal: a ring is a sandbox. Its SHAPE is the boundary (closed = sealed, gapped = gated,
    broken = open); its COLOUR and MOTION are the agent (orbit = working, amber pulse = waiting).
+   An agent on this computer has no ring, since it is in no sandbox: an amber triangle instead.
    Type: New York (serif) for names and headlines, SF for interface, SF Mono for anything literal.
    Shape: hairlines instead of boxes; 6 / 10 / 18 radii; only floating layers cast a shadow.
    Everything here is served under a strict policy: no inline styles anywhere, classes only.
@@ -86,9 +87,12 @@ svg.i.flip { transform: scaleX(-1); }
 /* ---------- the seal, the net icon, the context ring ---------- */
 .seal { flex: none; display: block; overflow: visible; color: var(--ink-2); }
 .seal .ring { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+/* An agent on this computer: a triangle in place of the ring. The state tones below still win. */
+.seal.host .ring { stroke: var(--warn); stroke-linejoin: round; }
+.seal .mark { fill: none; stroke: var(--warn); stroke-width: 1.8; stroke-linecap: round; }
 .seal.t-warn .ring { stroke: var(--warn); }
 .seal.t-crit .ring { stroke: var(--crit); }
-.seal.t-off .ring { stroke: var(--ink-3); }
+.seal.t-off .ring, .seal.t-off .mark { stroke: var(--ink-3); }
 .seal .gate { fill: var(--ion); }
 .seal .orbit { fill: none; stroke: var(--ion); stroke-width: 1.6; stroke-linecap: round; transform-origin: 10px 10px; animation: spin 1.15s linear infinite; }
 .seal .core.run { fill: var(--ion); }
@@ -100,6 +104,7 @@ svg.i.flip { transform: scaleX(-1); }
 .net.n-sealed { color: var(--net-sealed); }
 .net.n-gated { color: var(--net-gated); }
 .net.n-open { color: var(--net-open); }
+.net.n-unrestricted { color: var(--warn); }
 :disabled .net { color: var(--ink-3); }
 .ring-m { flex: none; display: block; }
 .ring-m .bg { stroke: var(--line-2); }
@@ -249,6 +254,8 @@ svg.mini .hist { fill: var(--trend); } svg.mini .now { fill: var(--ion); }
 .hero-composer.dropping { border-color: var(--ion); background: var(--ion-wash); }
 .hero-composer .attach-tray { padding-bottom: 2px; }
 .ctools .ctl.on { color: var(--ion); }
+.ctools .ctl.onhost { color: var(--ink); background: var(--warn-wash); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.ctools .ctl.onhost svg.i { color: var(--warn); }
 .problem { color: var(--crit-ink); overflow-wrap: anywhere; text-align: center; }
 .queue { display: grid; gap: 8px; width: min(780px, 100%); align-self: center; }
 .queue:empty { display: none; }
@@ -314,6 +321,7 @@ a.lrow:hover { background: var(--raised); }
 .minirow .lbl { flex: 1; min-width: 0; }
 .minirow .lbl b { font-weight: 600; display: block; }
 .minirow .lbl span { font-size: 12px; color: var(--ink-3); line-height: 1.4; display: block; }
+.minirow + .alert { margin-top: 12px; }
 .setgrid { display: grid; gap: 14px; }
 .checks { display: grid; gap: 8px; }
 .check-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; }
@@ -348,6 +356,12 @@ details.fold[open] > summary { margin-bottom: 10px; }
 .findbar input:focus { border: 0; }
 .notices { padding: 10px 22px 0; }
 .notices .alerts { width: min(780px, 100%); margin: 0 auto; }
+/* The banner of an agent on this computer: under the header, as wide as the page, never scrolled away. */
+.onhost { display: flex; align-items: flex-start; gap: 10px; padding: 9px 22px; border-bottom: 1px solid var(--warn-line); background: var(--warn-wash); font-size: 13px; overflow-wrap: anywhere; }
+.onhost > svg.i { color: var(--warn); margin-top: 2px; }
+.onhost > div { min-width: 0; }
+.onhost b { font-weight: 650; }
+.onhost code { font-size: 12px; color: var(--ink); }
 .thread { flex: 1; overflow: auto; min-height: 0; }
 .thread:focus { outline: none; }
 .col { width: min(780px, 100%); margin: 0 auto; padding: 26px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
@@ -552,6 +566,7 @@ body.rail-closed .insp { display: none; }
 .mode .net { grid-row: span 2; margin-top: 2px; }
 .mode b { font-weight: 600; }
 .mode .d { font-size: 12px; color: var(--ink-3); line-height: 1.4; }
+.seg2 > .mode.host { grid-column: 1 / -1; border-color: var(--warn-line); background: var(--warn-wash); }
 .between { border: 1px solid var(--line); border-radius: 12px; transition: border-color .12s, background .12s; }
 .between.on { border-color: var(--ion); background: var(--ion-wash); }
 .between > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 8px 11px; font-size: 12.5px; color: var(--ink-2); }
@@ -655,6 +670,8 @@ body.rail-closed .insp { display: none; }
 .sheet-head h2 { font: 600 20px var(--serif); margin: 0; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-body { padding: 4px 20px 20px; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .sheet.review { height: 88vh; }
+.hostfolder { margin: -8px 0 8px; }
+.hostfolder h3.micro { margin: 0 0 5px; }
 .sheet.review .sheet-body { flex: 1; overflow: hidden; padding-bottom: 14px; }
 .rgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
 .rside { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
@@ -702,6 +719,8 @@ pre.term { background: var(--sunken); border: 1px solid var(--line); border-radi
 .menu button { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px; }
 .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--surface); outline: none; }
 .menu button.danger { color: var(--crit-ink); }
+.menu button.warn svg.i { color: var(--warn); }
+.menu button.warn .mh { white-space: normal; }
 .menu .noi { width: 16px; }
 .menu .ml { display: flex; flex-direction: column; min-width: 0; }
 .menu .mh { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

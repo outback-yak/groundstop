@@ -75,7 +75,7 @@ func (rt *wsRuntime) unlock() { <-rt.gate }
 // snapshot reports whether the sandbox has a copied workspace, which is
 // what change sets need.
 func (s *Supervisor) snapshot() bool {
-	return s.spec.Workspace.Source != "" && s.spec.Workspace.Mode != sandboxfile.ModeMount
+	return !s.onHost && s.spec.Workspace.Source != "" && s.spec.Workspace.Mode != sandboxfile.ModeMount
 }
 
 func (s *Supervisor) workspace() *workspace.Workspace {

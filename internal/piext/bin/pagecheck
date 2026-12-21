@@ -1,0 +1,4 @@
+#!/bin/sh
+# pagecheck: the web page checker (pagecheck.mjs beside this folder), on the PATH of an agent on the
+# host (SPEC 14.1), so its skills can name it in one word. Run it with --help.
+exec node "$(dirname -- "$0")/../pagecheck.mjs" "$@"

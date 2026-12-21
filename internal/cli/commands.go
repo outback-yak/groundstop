@@ -81,7 +81,7 @@ func (a *App) cmdDaemon(args []string) int {
 // ---- sandbox run ----
 
 func (a *App) cmdSandboxRun(args []string) int {
-	const synopsis = `run [path | --scratch] [--task "..."] [--until 8h|07:30] [--accept <hash>] [--model <provider>] [--allow-tags] [--driver <name>] [--json]`
+	const synopsis = `run [path | --scratch] [--task "..."] [--until 8h|07:30] [--accept <hash>] [--model <provider>] [--allow-tags] [--driver <name>] [--host [--confirm-host <token>]] [--json]`
 	c := a.newCommand("run")
 	task := c.fs.String("task", "", "first message for the agent; replaces agent.task")
 	until := c.fs.String("until", "", `how long the agent works: a duration ("8h") or a clock time ("07:30"); replaces agent.until`)
@@ -92,8 +92,18 @@ func (a *App) cmdSandboxRun(args []string) int {
 	thinking := c.fs.String("thinking", "", "the agent's thinking level: off, low, medium, high or xhigh")
 	approvals := c.fs.String("approvals", "", "auto: the agent's questions are answered yes; ask: they wait for you")
 	model := c.fs.String("model", "", "the model provider to use, by name (groundstop provider ls); replaces model.provider")
+	onHost := c.fs.Bool("host", false, "run the agent on this computer itself, NOT in a sandbox, in the folder itself; needs groundstop settings host-agents on, and asks every time")
+	confirmHost := c.fs.String("confirm-host", "", "with --host: the token printed with the warning, for a run that cannot ask")
 	if code := a.parse(c, synopsis, args, 0, 1); code >= 0 {
 		return code
+	}
+	if *onHost {
+		if *driverName != "" {
+			return a.usageError(c, synopsis, "--host and --driver cannot go together")
+		}
+		*driverName = drivers.Host
+	} else if *confirmHost != "" {
+		return a.usageError(c, synopsis, "--confirm-host goes with --host")
 	}
 	path := "."
 	if len(c.args) == 1 {
@@ -106,7 +116,7 @@ func (a *App) cmdSandboxRun(args []string) int {
 	if err != nil {
 		return a.fail(c, err)
 	}
-	req := api.CreateRequest{Path: abs, Accept: *acceptHash, AllowTags: *allowTags, Driver: *driverName, Thinking: *thinking, ApprovalMode: *approvals, Provider: *model}
+	req := api.CreateRequest{Path: abs, Accept: *acceptHash, AllowTags: *allowTags, Driver: *driverName, Thinking: *thinking, ApprovalMode: *approvals, Provider: *model, ConfirmHost: *confirmHost}
 	if *scratch {
 		req.Path, req.Scratch = "", true
 	}
@@ -127,6 +137,14 @@ func (a *App) cmdSandboxRun(args []string) int {
 	for attempt := 0; ; attempt++ {
 		sb, err = cl.Create(background(), req)
 		var apiErr *api.Error
+		if errors.As(err, &apiErr) && apiErr.Code == api.CodeHostConfirmationRequired && apiErr.Host != nil && attempt < 3 {
+			token, code := a.confirmHost(c, apiErr, req.ConfirmHost)
+			if code >= 0 {
+				return code
+			}
+			req.ConfirmHost = token
+			continue
+		}
 		if !errors.As(err, &apiErr) || apiErr.Code != api.CodeAcceptanceRequired || apiErr.Acceptance == nil {
 			break
 		}
@@ -168,6 +186,54 @@ func (a *App) cmdSandboxRun(args []string) int {
 		return ExitFailure
 	}
 	return ExitOK
+}
+
+// confirmHost shows the warning of a host_confirmation_required answer and
+// asks the user to confirm that the agent runs on this computer itself
+// (SPEC 14.1). It returns the token to send again, or an exit code when
+// nothing more is to be done. given is the token already sent, if any.
+func (a *App) confirmHost(c *command, apiErr *api.Error, given string) (string, int) {
+	hc := apiErr.Host
+	if *c.json {
+		a.printJSON(api.ErrorBody{Error: apiErr})
+		return "", ExitWaiting
+	}
+	folder := "a new, empty folder that Groundstop makes"
+	if hc.Folder != "" {
+		folder = strconv.Quote(hc.Folder)
+	}
+	fmt.Fprintf(a.Stderr, "\nWARNING: NOT A SANDBOX.\n%s\n\n  Folder: %s\n", wrap(hc.Warning, 76), folder)
+	if given != "" {
+		fmt.Fprintf(a.Stderr, "\nThe token passed with --confirm-host does not match this folder. Nothing was started.\n")
+		return "", ExitWaiting
+	}
+	if !a.Interactive {
+		fmt.Fprintf(a.Stderr, "\nNothing was started. To confirm exactly the above, run again with:\n  --confirm-host %s\n", hc.Token)
+		return "", ExitWaiting
+	}
+	if !a.confirm("\nRun this agent on this computer, with your rights?") {
+		fmt.Fprintln(a.Stderr, "Not confirmed. Nothing was started.")
+		return "", ExitWaiting
+	}
+	return hc.Token, -1
+}
+
+// wrap breaks text into lines of at most width characters, at spaces.
+func wrap(text string, width int) string {
+	var b strings.Builder
+	line := 0
+	for _, word := range strings.Fields(text) {
+		if line > 0 && line+1+len(word) > width {
+			b.WriteByte('\n')
+			line = 0
+		} else if line > 0 {
+			b.WriteByte(' ')
+			line++
+		}
+		b.WriteString(word)
+		line += len(word)
+	}
+	return b.String()
 }
 
 // showAcceptance prints what a sandbox file asks for. The values come from
@@ -334,9 +400,11 @@ func (a *App) cmdSandboxStop(args []string) int {
 // ---- sandbox start ----
 
 func (a *App) cmdSandboxStart(args []string) int {
-	const synopsis = "sandbox start <sandbox> [--json]"
+	const synopsis = "sandbox start <sandbox> [--confirm-host <token>] [--json]"
 	c := a.newCommand("sandbox start")
-	c.about = "Starts a stopped or failed sandbox again, from the same disk and the sandbox file stored when it was made."
+	c.about = "Starts a stopped or failed sandbox again, from the same disk and the sandbox file stored when it was made. " +
+		"A sandbox whose agent runs on this computer itself asks for confirmation again."
+	confirmHost := c.fs.String("confirm-host", "", "for an agent on this computer: the token printed with the warning, for a start that cannot ask")
 	if code := a.parse(c, synopsis, args, 1, 1); code >= 0 {
 		return code
 	}
@@ -348,7 +416,20 @@ func (a *App) cmdSandboxStart(args []string) int {
 	if code >= 0 {
 		return code
 	}
-	sb, err := cl.Start(background(), id)
+	req := api.StartRequest{ConfirmHost: *confirmHost}
+	var sb api.Sandbox
+	for attempt := 0; ; attempt++ {
+		sb, err = cl.StartWith(background(), id, req)
+		var apiErr *api.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != api.CodeHostConfirmationRequired || apiErr.Host == nil || attempt >= 3 {
+			break
+		}
+		token, code := a.confirmHost(c, apiErr, req.ConfirmHost)
+		if code >= 0 {
+			return code
+		}
+		req.ConfirmHost = token
+	}
 	if err != nil {
 		return a.fail(c, err)
 	}

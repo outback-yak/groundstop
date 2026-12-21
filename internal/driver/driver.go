@@ -17,6 +17,12 @@
 // The first is the sub-package gondolin; the second is not built. The
 // sub-package fake is a stand-in for testing Groundstop itself, which
 // guarantees none of the above and says so in Info.
+//
+// The sub-package host is not a machine at all: it runs the agent on this
+// computer, with the user's rights, in the project folder itself, for the
+// sandboxes a user chose to run that way (SPEC 14.1). It guarantees none of
+// the above either, says so in Info, and is never a daemon's driver: the
+// daemon uses it beside its own, for the sandboxes that ask for it.
 package driver
 
 import (
@@ -48,6 +54,10 @@ type Info struct {
 	// A driver may offer it only if it presents protected paths read-only to
 	// the guest (SPEC 6.6).
 	MountMode bool
+	// Host reports that the agent runs on this computer itself, in the
+	// workspace source (SPEC 14.1): there is no copy, so no baseline and no
+	// change sets, and no network policy, so nothing to decide or record.
+	Host bool
 }
 
 // Config is everything a driver is told about one machine.

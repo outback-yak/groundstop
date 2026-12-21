@@ -124,9 +124,8 @@ function buildSealPanel(v, root) {
   p.fresh = h("div");
   p.tries = h("div", { class: "tries" });
   p.pager = h("div", { class: "pager" });
-  root.append(
-    h("div", { class: "insp-body" }, h("h2", { class: "isec" }, icon("shield"), "Seal"), p.modes, p.between, p.note),
-    h("div", { class: "insp-body" }, h("h2", { class: "isec" }, icon("globe"), "Network log", p.aside), p.tally, p.modelToggle, p.hostWrap, p.filters, p.fresh, p.tries, p.pager));
+  p.logBody = h("div", { class: "insp-body" }, h("h2", { class: "isec" }, icon("globe"), "Network log", p.aside), p.tally, p.modelToggle, p.hostWrap, p.filters, p.fresh, p.tries, p.pager);
+  root.append(h("div", { class: "insp-body" }, h("h2", { class: "isec" }, icon("shield"), "Seal"), p.modes, p.between, p.note), p.logBody);
   v.sealPanel = p;
 
   p.modes.addEventListener("click", (event) => { const b = event.target instanceof Element ? event.target.closest("[data-mode]") : null; if (b) setNetwork(v, { mode: b.getAttribute("data-mode") }); });
@@ -181,6 +180,9 @@ function limitsOf(v, host) {
 }
 function renderSealPanel(v) {
   const p = v.sealPanel, sb = v.sb;
+  if (isHostAgent(sb)) { renderHostSeal(v); return; }
+  p.between.hidden = false;
+  p.logBody.hidden = false;
   const network = obj(sb.network);
   const mode = netMode(sb);
   const allow = allowOf(v);
@@ -264,6 +266,19 @@ function renderSealPanel(v) {
     p.fresh.replaceChildren(fresh > 0 ? h("div", { class: "fresh" }, icon("dot"), h("span", { class: "spacer", text: plural(fresh, "newer request") + " since this page" }), h("button", { class: "btn sm", type: "button", "data-latest": "1", text: "Show latest" })) : null);
   }
   renderLogList(v);
+}
+/**
+ * The seal tab of an agent on this computer: there is no seal to change and no network log, since
+ * its requests never pass a gateway. Its routes are not asked either, so their answers for it
+ * cannot put the features aside for every other sandbox.
+ */
+function renderHostSeal(v) {
+  const p = v.sealPanel;
+  if (!changed(v.shown, "seal", "host")) return;
+  p.modes.replaceChildren(h("div", { class: "mode on host" }, netIcon("unrestricted", 22), h("b", { text: NET.unrestricted.label }), h("span", { class: "d", text: NET.unrestricted.desc })));
+  p.between.hidden = true;
+  p.logBody.hidden = true;
+  p.note.replaceChildren(h("span", { text: NET.unrestricted.long }));
 }
 /** How many requests the log's filter matches, from the counts the host keeps, or null when they do not say. */
 function logTotal(v) {
@@ -407,7 +422,8 @@ function buildFilesPanel(v, root) {
 /** Ask for the pending change set again when what the sandbox says about it moves. */
 function requestChanges(v) {
   const sb = v.sb;
-  if (!sb || v.closed || !has("changes")) return;
+  // An agent on this computer has no change sets: it works in the folder itself.
+  if (!sb || v.closed || !has("changes") || isHostAgent(sb)) return;
   const key = JSON.stringify([obj(sb.changes), int(sb.pending_changes), sb.machine]);
   if (key === v.changesKey && v.changes) return;
   if (v.changesLoading) { v.changesAgain = true; return; }
@@ -433,6 +449,16 @@ const modeNote = (file) => file.mode_changed ? (file.executable ? "made executab
 const applicable = (file) => !file.held && !file.conflict;
 function renderFilesPanel(v) {
   const p = v.filesPanel, sb = v.sb;
+  if (isHostAgent(sb)) {
+    // Nothing is copied, so nothing comes back for review: what it writes is in the folder already.
+    if (!changed(v.shown, "files", ["host", str(sb.project)])) return;
+    p.auto.hidden = true;
+    p.summary.replaceChildren(h("div", { class: "nothing" }, h("div", { class: "serif", text: "Nothing to review" }),
+      h("p", { text: "This agent works in its folder itself, on this computer. Its changes land there at once: there is nothing to collect, review or apply." })),
+    sb.project ? h("div", { class: "path" }, h("span", { text: clip(str(sb.project), 2000) }), copyButton(() => str(sb.project), "Folder")) : null);
+    p.actions.replaceChildren(); p.result.replaceChildren(); p.held.replaceChildren(); p.conflicts.replaceChildren(); p.groups.replaceChildren();
+    return;
+  }
   const autoApply = str(obj(obj(sb.spec).workspace).apply) === "auto";
   const c = v.changes;
   const data = [c ? [c.n, c.files.length, c.files.map((f) => f.path + f.status + f.held + f.conflict).join("|").length, c.truncated, str(c.collected)] : null, autoApply, alive(sb), p.busy, Array.from(v.opened), Array.from(v.release), v.applyResult, has("changes"), has("collect")];
@@ -814,11 +840,12 @@ function renderAboutPanel(v) {
     ["State", stateText(sb)], ["Machine", str(sb.machine) || "unknown"],
     sb.supervisor && sb.supervisor !== "running" ? ["Supervisor", str(sb.supervisor)] : null,
     ["Isolation", (str(sb.isolation) || "unknown") + (sb.driver ? " (" + str(sb.driver) + ")" : "")],
+    isHostAgent(sb) ? ["Runs", HOST_MARK] : null,
     ["Created", dateTime(sb.created) || "unknown"], ["Events", fmtInt(sb.last_seq)], ["ID", sb.id],
   ].filter(Boolean);
   p.kv.replaceChildren(...rows.flatMap((row) => [h("dt", { text: row[0] }), h("dd", { text: row[1] })]));
   const path = (label, value) => value ? h("div", { class: "pathrow" }, h("h3", { class: "micro", text: label }), h("div", { class: "path" }, h("span", { text: clip(value, 2000) }), copyButton(() => value, label))) : null;
-  p.project.replaceChildren(path("Project folder", str(sb.project)), path("Sandbox file", str(sb.file)));
+  p.project.replaceChildren(path(isHostAgent(sb) ? "Folder" : "Project folder", str(sb.project)), path("Sandbox file", str(sb.file)));
   const ws = obj(spec.workspace), res = obj(spec.resources), image = obj(spec.image), model = obj(spec.model), agent = obj(spec.agent);
   const specRows = [
     image.ref ? ["Image", str(image.ref)] : null,

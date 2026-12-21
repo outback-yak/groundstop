@@ -37,6 +37,12 @@ What crosses the line
         that run code on your computer, such as git hooks and editor settings, are held
         until you release them.
 
+Not a sandbox: agents on this computer
+
+  groundstop run --host runs the agent on this computer itself, with your rights, in the
+  folder itself. Nothing contains it and nothing records what it does. It is off until
+  groundstop settings host-agents on, and every start asks again (SPEC 14.1).
+
 Where it lives
 
   ~/.local/state/groundstop    sandboxes, their event logs, config.toml, your recipes
@@ -79,7 +85,9 @@ What the agent knows: instructions and skills
   AGENTS.md (or CLAUDE.md) in the project is read by the agent, as on your own computer.
   Skills are folders with a SKILL.md in the project's .agents/skills; the agent reads one
   when a task matches it. Groundstop adds a few of its own: checking pages in the
-  sandbox's browser, working in small steps, long runs.
+  sandbox's browser, working in small steps, long runs. An agent on this computer
+  (run --host) gets them written for the Mac, with macos-tools, and saves checkpoints
+  beside your folder instead of committing to your repository.
 
 What a sandbox does not load, on purpose
   pi's extensions, prompt templates and skills from outside the project. The agent runs

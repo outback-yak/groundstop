@@ -13,10 +13,10 @@ code disagree, one of them has a bug.
 | Route | Does |
 |---|---|
 | `GET /v1/sandboxes` | `{"sandboxes": [Sandbox]}`, oldest first. `?project=<path>` lists one project's, most recently active first. |
-| `POST /v1/sandboxes` | Start one. Body `{"path", "task"?, "until"?, "accept"?, "allow_tags"?, "driver"?, "thinking"?, "approval_mode"?, "network"?, "provider"?}`, or `{"scratch": true, …}` instead of `path`: a new, empty folder in the state directory (`scratch/`), named after the task's first words, is the project; it stays when the sandbox is removed, and is then listed by the doctor. `network` is `{"mode"?, "allow"?: [host], "registries"?: bool}`, the network policy the user chose: the sandbox starts with it, it takes the place of the sandbox file's network section (a field left out is the sealed default, not the file's value), and it needs no acceptance (SPEC 4.1). `provider` names the local model provider the user chose: it takes the place of the sandbox file's `model.provider` and needs no acceptance either; 400 `bad_request` for a provider this computer does not have or a remote one. 201 `Sandbox`. 409 `acceptance_required` carries `acceptance: {file, hash, fields: [{field, value, why}]}`. |
+| `POST /v1/sandboxes` | Start one. Body `{"path", "task"?, "until"?, "accept"?, "allow_tags"?, "driver"?, "thinking"?, "approval_mode"?, "network"?, "provider"?}`, or `{"scratch": true, …}` instead of `path`: a new, empty folder in the state directory (`scratch/`), named after the task's first words, is the project; it stays when the sandbox is removed, and is then listed by the doctor. `network` is `{"mode"?, "allow"?: [host], "registries"?: bool}`, the network policy the user chose: the sandbox starts with it, it takes the place of the sandbox file's network section (a field left out is the sealed default, not the file's value), and it needs no acceptance (SPEC 4.1). `provider` names the local model provider the user chose: it takes the place of the sandbox file's `model.provider` and needs no acceptance either; 400 `bad_request` for a provider this computer does not have or a remote one. 201 `Sandbox`. 409 `acceptance_required` carries `acceptance: {file, hash, fields: [{field, value, why}]}`. `"driver": "host"` runs the agent on this computer itself, not in a machine (SPEC 14.1): it needs the `host_agents` setting (403 `host_agents_off` without it, 503 `driver_unavailable` when this computer lacks Node.js or the agent), takes no `network` (400), and is answered 409 `host_confirmation_required` until the body carries `"confirm_host": "<token>"` from that answer, which carries `host: {folder, warning, token}` (`folder` is empty with `scratch`). 409 `sandbox_running` when another such agent works in the folder. |
 | `GET /v1/sandboxes/{id}` | One `Sandbox`, with `file`, `accepted_hash`, `spec`, `guest_input`. |
 | `DELETE /v1/sandboxes/{id}` | Remove a stopped sandbox. 409 `sandbox_running`. |
-| `POST /v1/sandboxes/{id}/stop`, `/start` | Stop, and start again. `Sandbox`. |
+| `POST /v1/sandboxes/{id}/stop`, `/start` | Stop, and start again. `Sandbox`. `/start` may carry `{"confirm_host"}`: a sandbox whose agent runs on this computer is answered 409 `host_confirmation_required`, with `host: {folder, warning, token, sandbox}`, at every start until it does. |
 | `POST /v1/sandboxes/{id}/name` | Rename it, whether its machine is on or off. Body `{"name"}`, trimmed; checked as a sandbox file's `name` is (at most 128 bytes, nothing that is not printable). `Sandbox`. 400 `invalid_name`. |
 | `GET /v1/sandboxes/{id}/events?after=<seq>&follow=true` | The event log as server-sent events, one named event per log event. |
 
@@ -24,6 +24,7 @@ code disagree, one of them has a bug.
 
 ```
 id, name, project, created, driver, isolation ("vm"|"none"), warnings?
+                                                   # driver "host": the agent runs on this computer (SPEC 14.1)
 name_source       "file"|"user"|"generated"|"default"  # where the name came from (below)
 state ("starting"|"idle"|"working"|"waiting"|"stopped"|"failed"), state_source ("host"|"agent"), error?
 machine ("running"|"off"), supervisor ("running"|"gone"|"unresponsive"), last_seq
@@ -97,7 +98,7 @@ All under `/v1/sandboxes/{id}`.
 | Route | Does |
 |---|---|
 | `GET network` | `{"mode", "allow", "rules", "registries", "reached", "blocked", "model_calls", "hosts": [{"host", "reached", "blocked"}], "registry_hosts": [host]}`. `hosts` has at most 100 entries, busiest first. `registry_hosts` is the fixed list `registries` opens. `rules` are the sandbox file's rules (SPEC 7.1: `host`, `ports`, `methods`, `paths`, `websocket`) for the hosts of `allow`; a host without one has the defaults. |
-| `POST network` | Body `{"mode"?, "allow"?: [host], "registries"?: bool}`; a field left out keeps its value. Changes the policy of a running sandbox at once and for its later starts; a stopped sandbox takes it at its next start. `Sandbox`. The agent is told. `allow` replaces the list of hosts: a host that stays keeps the rules the sandbox file gave it, a host that is added gets the defaults (ports 80 and 443, any method, any path, no WebSocket), and a host that is taken off and put back has the file's rules again. |
+| `POST network` | Body `{"mode"?, "allow"?: [host], "registries"?: bool}`; a field left out keeps its value. Changes the policy of a running sandbox at once and for its later starts; a stopped sandbox takes it at its next start. `Sandbox`. The agent is told. `allow` replaces the list of hosts: a host that stays keeps the rules the sandbox file gave it, a host that is added gets the defaults (ports 80 and 443, any method, any path, no WebSocket), and a host that is taken off and put back has the file's rules again. 409 `not_sandboxed` for an agent on this computer (SPEC 14.1), running or stopped: it has no policy. |
 | `GET requests?outcome=allow\|deny&host=<name>&model=true&before=<seq>&limit=<n>` | One page of the network record, newest first: `{"requests": [{"seq", "t", "decision", "model", "reason"?, "method", "url", "host"}], "next_before": seq\|null, "complete": bool}`. `limit` is 1 to 200, default 50. Model calls are left out unless `model=true`. `method`, `url` and `host` are the guest's words. |
 
 Modes: `sealed` (the model only), `gated` (the model, the hosts in `allow`, and with `registries`
@@ -142,7 +143,7 @@ answer of `GET changes/{n}/diff` carries the same two fields.
 
 | Route | Does |
 |---|---|
-| `GET /version`, `GET /v1/version` | `{"daemon", "build"?, "api", "sandbox_file", "driver", "isolation", "warnings"?}`: the versions of the daemon, the API and the sandbox file, and the driver the daemon starts sandboxes with. |
+| `GET /version`, `GET /v1/version` | `{"daemon", "build"?, "api", "sandbox_file", "driver", "isolation", "warnings"?, "host_agents"?}`: the versions of the daemon, the API and the sandbox file, and the driver the daemon starts sandboxes with. `host_agents` is `{"allowed", "ready", "problem"?, "warning"}`: whether a sandbox may run its agent on this computer (the setting), whether one can (`problem` says what is missing), and the warning to show (SPEC 14.1). An interface offers the choice only while `allowed` is true. |
 | `POST /v1/web/signin` | Body `{"sandbox"?: id}`, or none. Starts the web app if it is not running and answers `{"url", "expires_in", "web", "sandbox"?}`: a sign-in address that works once, for `expires_in` seconds (SPEC 13.1). 503 `web_unavailable` when the web app does not start. Not passed on by the web app. |
 | `POST /v1/web/redeem` | Body `{"code"}`. Spends a sign-in code; the web app calls it. `{"sandbox"?}`. 403 `signin_refused` for a code that is unknown, expired or already used. Not passed on by the web app. |
 | `GET /v1/providers` | `{"providers": [Provider]}`. |
@@ -154,8 +155,8 @@ answer of `GET changes/{n}/diff` carries the same two fields.
 | `POST /v1/providers/{name}/download` | Start, or resume, the download of a local provider's model files. `Provider`. 409 `not_downloadable` when the provider has no `download` command, 409 `not_enough_space` when it would leave less than 2 GB free. An optional body `{"hf_token": "..."}` gives the download a token for Hugging Face, which the command line takes from its own `HF_TOKEN` or `HF_TOKEN_FILE`; the daemon passes it to that one download and keeps it nowhere. |
 | `POST /v1/providers/{name}/download/cancel` | Stop it. What was downloaded is kept. `Provider`. |
 | `GET /v1/overview` | Everything the overview page shows, in one answer (below). |
-| `GET /v1/host/settings` | The settings of `config.toml` the web app offers: `{"naming": "model"\|"task"\|"folder"}` (SPEC 8.1). 409 `invalid_config` when `config.toml` does not read. |
-| `PUT /v1/host/settings` | Body: the settings to change, as `GET` gives them. Changes only their lines of `config.toml` and answers with all of them. 400 `invalid_config` for a value this version does not know; 409 `invalid_config` when the edit would leave the file unreadable, which is then unchanged. |
+| `GET /v1/host/settings` | The settings of `config.toml` the web app offers: `{"naming": "model"\|"task"\|"folder", "host_agents": bool, "host_agents_status": {"allowed", "ready", "problem"?, "warning"}}` (SPEC 8.1, 14.1). 409 `invalid_config` when `config.toml` does not read. |
+| `PUT /v1/host/settings` | Body: the settings to change, as `GET` gives them (`host_agents_status` is not one). Changes only their lines of `config.toml` and answers with all of them. An interface shows the warning and asks before it sends `"host_agents": true`. 400 `invalid_config` for a value this version does not know; 409 `invalid_config` when the edit would leave the file unreadable, which is then unchanged. |
 | `POST /v1/host/choose-folder` | Body `{"start"?: path}`. Shows the system's folder dialog on this computer and answers `{"path": "/absolute/folder"}`, or 204 when the user cancelled, or 501 `not_supported` where there is no dialog. |
 | `GET /v1/doctor` | `{"checks": [{"name", "ok", "detail", "fix"?}], "leftovers": [{"id", "kind", "detail", "path"?, "pid"?, "bytes"?}]}`. |
 | `DELETE /v1/leftovers/{id}` | Remove one leftover. `{"removed": true}`. |
@@ -261,7 +262,8 @@ name. Every command accepts `--json` and prints the route's answer with it.
 
 | Command | Route |
 |---|---|
-| `run [path] [--task "…"] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask] [--model provider]` | `POST sandboxes` |
+| `run [path] [--task "…"] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask] [--model provider] [--host [--confirm-host token]]` | `POST sandboxes`, with `--host` `"driver": "host"` and, once the user said yes to the warning, `confirm_host` |
+| `start <sandbox> [--confirm-host token]` | `POST start`, with `confirm_host` for an agent on this computer |
 | `rename <sandbox> "name"` | `POST name` |
 | `send <sandbox> "message" [--image file]… [--no-wait]` | `POST messages` |
 | `chat <sandbox>` | `POST messages`, and `GET live` to print the answer as it is written |
@@ -286,5 +288,6 @@ name. Every command accepts `--json` and prints the route's answer with it.
 | `groundstop model rm <id> [--files]` | `DELETE models/{id}`, `?files=true` |
 | `groundstop model add`, `groundstop model edit`, `groundstop runtime …` | No route: they read and write the recipes and runtimes on this computer themselves |
 | `groundstop web start [sandbox] [--print]` | `POST web/signin` |
+| `groundstop settings [host-agents on\|off \| naming model\|task\|folder]` | `GET host/settings`, or `PUT host/settings` (turning `host-agents` on asks first, or takes `--yes`) |
 | `groundstop doctor [--clean]` | `GET doctor`; `--clean` removes the leftovers it lists, after asking |
 | `groundstop setup [--check]` | `GET onboarding`, then the routes of `start`, `model pull`, `model start` and `run --scratch`; without a daemon it reads the same report from the state directory itself |

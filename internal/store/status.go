@@ -47,9 +47,13 @@ type Usage struct {
 	PromptPerSecond    float64 `json:"prompt_per_second,omitempty"`
 }
 
+// NetUnrestricted is the Mode of a sandbox whose agent runs on this
+// computer itself (SPEC 14.1): no policy applies, and nothing is recorded.
+const NetUnrestricted = "unrestricted"
+
 // NetStatus is a sandbox's network policy as it is now, and the counts of
 // what the guest asked for (SPEC 7.3). The policy and the counts are the
-// host's.
+// host's. Mode is sealed, gated or open, or NetUnrestricted.
 type NetStatus struct {
 	Mode       string   `json:"mode"`
 	Allow      []string `json:"allow"`

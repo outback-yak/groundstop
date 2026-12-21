@@ -30,11 +30,20 @@ func (d *Daemon) handleHostSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			d.log.Info("naming mode set", "mode", req.Naming)
 		}
+		if req.HostAgents != nil {
+			if err := hostconfig.SetHostAgents(path, *req.HostAgents); err != nil {
+				writeError(w, http.StatusConflict, api.CodeInvalidConfig, err.Error())
+				return
+			}
+			d.log.Warn("agents on this computer itself switched", "allowed", *req.HostAgents)
+		}
 	}
 	cfg, err := hostconfig.Load(path)
 	if err != nil {
 		writeError(w, http.StatusConflict, api.CodeInvalidConfig, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, api.HostSettings{Naming: cfg.Naming.Mode})
+	ha := d.hostAgents(r.Context())
+	allowed := cfg.HostAgents.Allowed
+	writeJSON(w, http.StatusOK, api.HostSettings{Naming: cfg.Naming.Mode, HostAgents: &allowed, HostAgentsStatus: &ha})
 }

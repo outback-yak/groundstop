@@ -139,8 +139,18 @@ func (c *Client) Stop(ctx context.Context, id string) (api.Sandbox, error) {
 // Start starts a stopped or failed sandbox again and returns its state
 // afterwards.
 func (c *Client) Start(ctx context.Context, id string) (api.Sandbox, error) {
+	return c.StartWith(ctx, id, api.StartRequest{})
+}
+
+// StartWith starts a stopped sandbox with the user's confirmation that its
+// agent runs on this computer itself, when it does (SPEC 14.1).
+func (c *Client) StartWith(ctx context.Context, id string, req api.StartRequest) (api.Sandbox, error) {
 	var sb api.Sandbox
-	return sb, c.do(ctx, http.MethodPost, sandboxPath(id)+"/start", nil, &sb)
+	var body any
+	if req != (api.StartRequest{}) {
+		body = req
+	}
+	return sb, c.do(ctx, http.MethodPost, sandboxPath(id)+"/start", body, &sb)
 }
 
 // Send hands the agent of a sandbox one message.

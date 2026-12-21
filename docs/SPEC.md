@@ -20,7 +20,11 @@ task, with the model the sandbox already uses (section 8.1), and lets the user r
 Revised 2026-12-17, still draft 0.7: the command table (section 12), the routes (section 13),
 the directory tables (sections 3.1 and 3.3) and the list of differences (section 18) were brought
 in line with what is built, including the `model` and `runtime` commands
-([MODELS.md](MODELS.md)).
+([MODELS.md](MODELS.md)). Revised 2026-12-21, still draft 0.7: a sandbox may run its agent on
+this computer itself, outside any machine, when the user has turned that on and confirms it at
+every start (section 14.1). It is the one exception to the rule that the daemon chooses the
+driver, and nothing of sections 6 and 7 holds for it. The skills are written for the place the
+agent runs (section 9.3).
 
 This document describes Groundstop. It defines the contract: the sandbox file, what crosses the
 sandbox boundary and how, the command line and the API. It does not describe the implementation
@@ -58,6 +62,9 @@ Non-goals:
 - It does not isolate mutually hostile users of one computer. It protects one user from the
   agents they run.
 - It does not schedule sandboxes across machines.
+- It does not contain an agent the user chose to run on this computer itself (section 14.1).
+  It lets the user do that, from the same places, after a warning at every start; it does not
+  pretend such an agent is sandboxed.
 - It does not make an agent's output safe to run. It makes sure the user sees the output before
   it lands.
 
@@ -892,6 +899,13 @@ model, and tells the agent about its sandbox.
   every other setting from the host, never from what the agent says about them.
 - An adapter that cannot deliver notes (`command`) says so, and the interface shows that this
   agent is not told about its sandbox.
+- An agent on this computer (section 14.1) is told the opposite of the standing facts above: that
+  it runs on the user's computer with the user's rights and nothing contains it; that the folder
+  is the user's real folder and every change lands at once, with no review; that the rest of the
+  computer, the user's accounts and keys, other processes and system settings are not its to
+  touch; that a repository in the folder is the user's, so it saves its own checkpoints instead
+  of committing (section 9.3); and that the network is unrestricted and unrecorded. It is the
+  same kind of guidance, and holds even less: there is no section 6 or 7 behind it.
 
 ### 9.2 The agent's context
 
@@ -921,6 +935,17 @@ For `pi`:
   small checked steps, long runs, and three.js scenes. Skills in the workspace's `.agents/skills`
   load too. The agent reads a skill when a task matches it. No other skill, extension or prompt
   template of the guest's is loaded.
+- The skills are templates, written out for the place the agent runs, so that each place reads
+  only advice that holds there. In a machine they say what they always said. For an agent on this
+  computer (section 14.1), they point at the user's own Chrome, which draws with the GPU, instead
+  of the guest's software browser; they replace committing with checkpoints, which a small
+  program, `checkpoint`, keeps in a repository of the sandbox's own beside the folder, so the
+  user's repository and its history are never touched; and they ask before anything is installed
+  for the whole computer. One more skill is shipped to that place only, `macos-tools`: the BSD
+  forms of the common commands, Homebrew and version managers, Swift and Xcode builds and
+  simulators, and the commands that reach beyond the folder (`open`, `osascript`, `defaults`,
+  `launchctl`, the clipboard, screenshots) that the agent leaves alone unless asked. The
+  checker and `checkpoint` are on that agent's `PATH`.
 - With `agent.until`, the agent is told the deadline with its settings (section 9.1), and the kit
   in the guest tells it the time left as it works and refuses sleeps longer than two minutes. When
   a turn ends before the deadline, the host tells the agent the time left and to go on
@@ -992,7 +1017,7 @@ else belongs to a group named after what it acts on: `web`, `sandbox`, `provider
 | `groundstop web start [sandbox] [--print]` | Start the web app, sign the browser in and open it (section 13.1). |
 | `groundstop web stop` | Stop the web app, which signs every browser out. |
 | **Sandboxes** | |
-| `groundstop sandbox run [path \| --scratch] [--task "..."] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask] [--accept hash] [--allow-tags] [--driver name]` | Start a sandbox from a sandbox file or a folder, or with `--scratch` in a new, empty folder the daemon makes. `groundstop run` is the same command. |
+| `groundstop sandbox run [path \| --scratch] [--task "..."] [--until 8h\|07:30] [--thinking level] [--approvals auto\|ask] [--accept hash] [--allow-tags] [--driver name] [--host [--confirm-host token]]` | Start a sandbox from a sandbox file or a folder, or with `--scratch` in a new, empty folder the daemon makes. With `--host`, its agent runs on this computer itself, not in a machine (section 14.1). `groundstop run` is the same command. |
 | `groundstop sandbox ls` | List sandboxes with state, network mode, denied requests and pending change sets. `groundstop ls` is the same command. |
 | `groundstop sandbox show <sandbox>` | One sandbox in detail. |
 | `groundstop sandbox rename <sandbox> "..."` | Give the sandbox a name of the user's own (section 8.1). |
@@ -1009,7 +1034,7 @@ else belongs to a group named after what it acts on: `web`, `sandbox`, `provider
 | `groundstop sandbox diff <sandbox> [path]` | Show the pending change set, or one file of it as a diff. |
 | `groundstop sandbox apply <sandbox> [--branch name] [--release path] [--only path]` | Apply it, or with `--only` the named paths of it. |
 | `groundstop sandbox discard <sandbox>` | Drop it. |
-| `groundstop sandbox stop <sandbox>`, `groundstop sandbox start <sandbox>` | Stop, and start again (section 5). |
+| `groundstop sandbox stop <sandbox>`, `groundstop sandbox start <sandbox> [--confirm-host token]` | Stop, and start again (section 5). |
 | `groundstop sandbox rm <sandbox> [--yes]` | Remove a stopped sandbox. |
 | **Model providers** | |
 | `groundstop provider ls` | List the providers, and for a local one whether its model server is running (section 8). |
@@ -1031,6 +1056,7 @@ else belongs to a group named after what it acts on: `web`, `sandbox`, `provider
 | **Other** | |
 | `groundstop image pull\|ls\|rm` | Manage images. |
 | `groundstop setup [--check] [--yes] [--model <id>\|none] [--no-sandbox]` | Set up a new computer, in five steps: the computer, the daemon, what sandboxes run on, a model, a first sandbox. It prints where each step stands, says what it will do, and asks once; then it runs the commands of this table that do the steps (`start`, `model pull`, `model start`, `run --scratch`). A step that is done is left alone. `--check` only reports. Without a terminal and without `--yes` it changes nothing and exits with code 4 while something is to do. The steps are those of `GET /v1/onboarding` (section 13). |
+| `groundstop settings [host-agents on\|off \| naming model\|task\|folder] [--yes]` | Show the settings an interface offers, or change one. Turning `host-agents` on shows the warning of section 14.1 and asks; `--yes` answers in advance. |
 | `groundstop doctor [--clean] [--yes]` | Check the installation: virtualisation, driver, providers, disk space. It also lists what earlier runs left behind that nothing owns; `--clean` removes those, after asking. |
 | `groundstop version` | Print the versions of the command line, the daemon, the API and the sandbox file. |
 | `groundstop help [command]` | The list of commands, or one command's or group's arguments. `help tour` and `help extend` are topics: what the parts are, and how to bring your own models, sandbox files and skills. |
@@ -1065,6 +1091,11 @@ else belongs to a group named after what it acts on: `web`, `sandbox`, `provider
   other than a clear yes removes nothing.
 - The driver is chosen when the daemon starts (section 14). `run --driver <name>` does not
   choose one; it makes the command fail unless the daemon uses that driver.
+- `run --host` and `sandbox start` of such a sandbox print the warning of section 14.1 and the
+  folder, and in a terminal ask whether to go on; anything but a clear yes starts nothing. Without
+  a terminal, or with `--json`, they start nothing, print the token that stands for that warning
+  and folder, and exit with code `4`; the caller shows the warning to the user and repeats the
+  command with `--confirm-host <token>`. No answer is remembered, so every start asks.
 
 ### 12.1 `groundstop` with no arguments
 
@@ -1137,7 +1168,27 @@ body and the answer of each.
 - `GET /v1/host/settings` answers the settings of `config.toml` that the web app offers, now
   `{"naming": "model"|"task"|"folder"}` (section 8.1), and `PUT` with some of them changes those
   lines of the file only. `config.toml` stays the user's file: holding the socket is already
-  holding the user's account, and these settings widen nothing a sandbox may do.
+  holding the user's account, and these settings widen nothing a sandbox may do. The one
+  exception is `host_agents` (section 14.1), which a `GET` answers with `host_agents_status`:
+  whether this computer can run such an agent, what stops it, and the warning. It lets a sandbox
+  leave the machine altogether, so an interface shows the warning and asks before it sends
+  `true`, and the daemon still asks again at every start.
+- A request to create or start a sandbox whose agent runs on this computer is answered with HTTP
+  403 and the code `host_agents_off` while the setting is off, and with HTTP 409 and the code
+  `host_confirmation_required` until it carries the user's confirmation:
+
+  ```json
+  {"error": {"code": "host_confirmation_required",
+             "message": "an agent on this computer runs without a sandbox; the user has to confirm it, every time it starts",
+             "host": {"folder": "/Users/me/project", "warning": "The agent will run on this computer, not in a sandbox. ...",
+                      "token": "9c1f...", "sandbox": "3f2a9c0d1e7b"}}}
+  ```
+
+  `folder` is empty for a new, empty folder the daemon is to make, and `sandbox` is absent for a
+  new sandbox. The caller shows the warning and the folder to the user and repeats the request
+  with `confirm_host` set to `token` (`POST /v1/sandboxes`, or the body of
+  `POST /v1/sandboxes/{id}/start`). The token is not a secret: like an acceptance hash, it shows
+  that the request was made after that warning was shown for that folder.
 
 - A sandbox object carries `project` (section 2). `GET /v1/sandboxes?project=<path>` lists one
   project's sandboxes, most recently active first (by the time of the latest event in each log).
@@ -1265,7 +1316,9 @@ Choosing the driver:
 
 - The driver belongs to the daemon and is chosen when it starts: `groundstop daemon --driver
   <name>`. A request, a sandbox file and a guest cannot choose it. A request MAY name the
-  driver it requires, and is refused with `driver_unavailable` if the daemon uses another.
+  driver it requires, and is refused with `driver_unavailable` if the daemon uses another. The
+  one exception is `host` (section 14.1): a request from the user's side may ask for it, for
+  one sandbox, under the conditions of that section. A sandbox file and a guest still cannot.
 - Without `--driver`, the daemon uses the virtual machine driver for its platform. A build
   that has none still serves the API, and refuses to start sandboxes with `driver_unavailable`
   and a message that says why.
@@ -1288,6 +1341,56 @@ is not taken from the image. An image is untrusted code like everything else in 
 OCI images are not built yet (section 18). This version has one image, `images/base.img`, which
 `groundstop image build` makes inside a machine, and `groundstop image agent` installs the agent
 into `agent/` the same way.
+
+### 14.1 Agents on this computer
+
+Groundstop exists to keep an agent in a machine. Some work cannot be done there: it needs the
+Mac's own programs (Xcode and its simulators, Homebrew's tools, a GPU browser, a licensed
+application), or it is the user's choice to work the way other coding agents do. So a sandbox
+MAY run its agent on this computer itself, with the `host` driver. Such a sandbox is not
+isolated, and everything here exists to keep that from happening by accident or by anyone but
+the user.
+
+- It is off until the user turns it on: `[host_agents] allowed = true` in `config.toml`, set by
+  the user in an interface or with `groundstop settings host-agents on`, after reading the
+  warning below. While it is off, interfaces do not offer it and the daemon refuses it
+  (`host_agents_off`).
+- Only a request from the user's side asks for it (`"driver": "host"` in `POST /v1/sandboxes`,
+  `run --host`). A sandbox file cannot: the driver is not one of its fields, and nothing in it
+  is read as that request.
+- Every start asks, the first and every later one: the daemon answers `host_confirmation_required`
+  with the warning and the folder (section 13), and starts the agent only for a request that
+  carries the token of that answer. Nothing of a confirmation is kept, by the daemon or by an
+  interface.
+- The warning says what the user gives up: the agent runs with the user's rights, can read and
+  change any of their files, use their accounts and keys and reach any address; it works in the
+  folder itself, so its changes land at once with no review; and Groundstop neither limits nor
+  records what it does. Every interface shows the same text, which `GET /version` and
+  `GET /v1/host/settings` carry.
+- Its `isolation` is `none`, its network mode is `unrestricted`, and every interface marks it
+  wherever the sandbox appears.
+- The agent works in the workspace's source folder itself. There is no copy, no baseline and no
+  change set (section 6), and no network policy, gateway or network record (section 7): a
+  request with `network`, a sandbox file with `workspace.mode = "mount"` and a change of network
+  for such a sandbox are refused. The model is called directly at its server's address. The
+  event log, the agent's conversation and what it is told (section 9.1) are kept as for any
+  sandbox.
+- One such agent at a time works in a folder; a second is refused with `sandbox_running`.
+- The agent's process tree ends with its supervisor. Its environment is the user's login shell's,
+  without the variables whose names look like secrets (keys, tokens, passwords, cookies,
+  sessions) and without the user's own settings of the agent, whose configuration is the
+  sandbox's own. This keeps secrets out of the agent's way; it does not keep them from an agent
+  that looks for them, which can read any file the user can.
+- The approval prompts of the agent's extension (section 9) ask, in this place, before commands
+  that reach beyond the folder (`sudo`, installs for the whole computer, the user's git
+  history, system settings, other processes, the clipboard, screenshots) and before a file is
+  written outside the folder. As everywhere, an approval prompt is a courtesy of the agent, not
+  a control.
+
+The threat model's invariants do not hold for such a sandbox ([THREAT-MODEL.md](THREAT-MODEL.md),
+section 7). The `host` driver needs the agent in the data directory (section 3.3) and Node.js
+22.19 or later on the user's `PATH`; the daemon looks for both when the setting is on and says
+what is missing.
 
 ## 15. Versions
 
@@ -1399,3 +1502,4 @@ not built yet or built differently, and says which.
 | Links in agent text | A link in an agent's text is not opened without showing its full destination (section 9). | Built more strictly in the web app: agent text never becomes a link, and links and addresses in it stay plain text. |
 | Limits | Each limit has a setting in host configuration (section 11). | The limits are built in; `config.toml` has no table for them yet. |
 | The service | launchd on macOS, systemd on Linux (section 3.2). | Both are written; the systemd unit is tested as a file but has not been run on a Linux machine. |
+| Agents on this computer | Section 14.1. | Built for Unix systems and run on macOS only. The agent runs as the user's own process with no operating-system fence (no Seatbelt profile); one may become a later, stricter option. The checker uses the user's Chrome and needs `playwright-core`, which the agent asks before installing. The web app and the Mac app offer it; the event log records that such a sandbox was created and started, not what its agent did outside its tool calls. |

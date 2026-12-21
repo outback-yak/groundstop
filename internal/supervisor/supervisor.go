@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/outback-yak/groundstop/internal/driver"
+	"github.com/outback-yak/groundstop/internal/drivers"
 	"github.com/outback-yak/groundstop/internal/event"
 	"github.com/outback-yak/groundstop/internal/gateway"
 	"github.com/outback-yak/groundstop/internal/guest"
@@ -80,6 +81,11 @@ type Supervisor struct {
 	stop     chan struct{}
 
 	gateway gatewayHooks
+
+	// onHost says the sandbox's driver runs the agent on this computer
+	// itself (SPEC 14.1): it works in the project folder, so there are no
+	// change sets, and nothing limits its network.
+	onHost bool
 }
 
 // New prepares a supervisor for the sandbox in dir. lock is the sandbox
@@ -106,6 +112,9 @@ func New(dir string, lock *os.File) (*Supervisor, error) {
 		started: store.Now(),
 		gateway: noGateway{},
 		control: map[string]http.HandlerFunc{},
+	}
+	if info, ok := drivers.Lookup(meta.Driver); ok {
+		s.onHost = info.Host
 	}
 	s.registerChannel()
 	s.registerNetwork()
@@ -205,6 +214,10 @@ func (s *Supervisor) Run(open func(name string) (driver.Driver, error)) error {
 	}
 	if s.state.Net == nil {
 		s.state.Net = &store.NetStatus{Mode: s.spec.Network.Mode, Registries: s.spec.Network.Registries, Allow: gateway.Hosts(s.spec.Network.Allow)}
+	}
+	if s.onHost {
+		// No policy applies to an agent on the host, and none is shown.
+		s.state.Net = &store.NetStatus{Mode: store.NetUnrestricted, ModelCalls: s.state.Net.ModelCalls}
 	}
 	s.mu.Unlock()
 

@@ -7,7 +7,7 @@ description: Build interactive 3D scenes, games and environments in the browser 
 
 ## Find the three.js you have
 
-The sandbox may have no internet, so use the copy in the project:
+{{if .Host}}Use the copy in the project, so the page works the way the user's other pages do:{{else}}The sandbox may have no internet, so use the copy in the project:{{end}}
 
 ```bash
 find . -name three.module.js -not -path '*/.cache/*' | head     # where three.js is
@@ -21,7 +21,7 @@ Point the import map at what you found (paths relative to the page). For an npm-
 <script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
 ```
 
-Only import an addon after `ls` shows the file. Before using an API you have not used in this project, read `references/pitfalls.md`; it lists what recent versions changed that older examples get wrong.
+{{if .Host}}If the project has no copy, ask the user before adding one (`npm install three`), and do not link a CDN unless they want one. {{end}}Only import an addon after `ls` shows the file. Before using an API you have not used in this project, read `references/pitfalls.md`; it lists what recent versions changed that older examples get wrong.
 
 ## Order of work
 
@@ -44,4 +44,8 @@ Expose a debug hook for checks, for example `window.game = { state(), setTime(h)
 - Many identical objects: `InstancedMesh`. Many different static meshes: `mergeGeometries` from `three/addons/utils/BufferGeometryUtils.js`.
 - Procedural textures: draw on a 2D canvas and wrap it in `THREE.CanvasTexture` with `colorSpace = THREE.SRGBColorSpace`. Do not invent texture or model URLs.
 - Split code into modules once a file passes about 600 lines.
+{{- if .Host}}
+- The checker draws WebGL with the Mac's GPU, so its frame rate is close to what the user will see. Below about 50 fps, find what is slow before adding more.
+{{- else}}
 - WebGL here is drawn in software (a few fps). Do not lower quality to make the sandbox faster; the user's Mac has a GPU. Offer a quality setting instead.
+{{- end}}

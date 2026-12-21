@@ -9,7 +9,9 @@ status of each threat for the code in this repository (section 6) and points the
 research archive and the tests. Draft 0.6 follows an audit of the code on 2026-12-17: it records
 the three ways through that the audit found and that are now closed, lists what the audit found
 and is still open, and rewrites section 9 to say what is in place and what is only intended.
-Draft 0.7 records what was closed of that list later the same day, and what of it remains.
+Draft 0.7 records what was closed of that list later the same day, and what of it remains. Revised
+2026-12-21, still draft 0.7: section 7 says what holds, and what does not, for an agent the user
+runs on this computer itself (SPEC 14.1).
 
 This document says what Groundstop protects, from whom, where an attacker can push, and what must
 hold at each of those places. It is written to be checked: every invariant in section 5 is meant
@@ -229,6 +231,30 @@ Stated plainly so that nobody relies on it for these.
 - **Bugs in the model server's parser**, beyond not exposing more of it than two endpoints.
 - **Supply chain of images and agents.** A bad image misbehaves inside the guest like any other
   hostile guest. Pinning by digest keeps it from changing unnoticed.
+- **An agent the user runs on this computer itself** (SPEC 14.1). There is no guest, so section
+  1's assumption has nothing to bound: such an agent is a process of the user, and none of the
+  invariants of section 5 holds for it (it can write any file, read any secret, reach any
+  address, and its requests are not recorded). What Groundstop does hold is narrower and is
+  about the decision, not the agent:
+  - **H1.** No sandbox runs on this computer unless the user turned the setting on, after its
+    warning, from the user's side (B6). A sandbox file, a guest and a model cannot turn it on or
+    ask for it.
+  - **H2.** Every start of such a sandbox, the first and every later one, follows an answer that
+    showed the user the warning and the folder; the request carries the token of that answer.
+    Nothing of it is remembered.
+  - **H3.** Every interface shows such a sandbox as not isolated (`isolation: none`, network
+    `unrestricted`), wherever it appears, from host records (I12).
+  - **H4.** Its agent ends with its supervisor, and its environment holds none of the variables
+    whose names look like secrets. That is hygiene, not a boundary: the agent can read the files
+    those secrets come from.
+  - **H5.** Sandboxes in machines keep every invariant while such an agent runs beside them. They
+    do not share a workspace with it, and it holds no channel into them; but it runs as the user,
+    so it can read their state directory and event logs like any program of the user's can.
+
+  Status: H1 and H2 are built and tested (`TestHostAgentsAsk`); H3 is built in the command line,
+  the web app and the Mac app; H4 is built and tested (`TestAgentEnv`, `TestStartStop`). An
+  operating-system fence (a Seatbelt profile that keeps the agent to its folder) is not built;
+  it would turn some of this back into a boundary.
 
 ## 8. Evidence so far
 

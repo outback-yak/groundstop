@@ -52,12 +52,14 @@ func (d *Daemon) inspect(id string, detail bool) (api.Sandbox, error) {
 		return sb, nil
 	}
 	sb.Driver, sb.Created = meta.Driver, meta.Created
+	onHost := false
 	if info, ok := drivers.Lookup(meta.Driver); ok {
-		sb.Isolation = string(info.Isolation)
+		sb.Isolation, onHost = string(info.Isolation), info.Host
 		if info.Warning != "" {
 			sb.Warnings = append(sb.Warnings, info.Warning)
 		}
 	}
+
 	spec, err := store.ReadSpec(dir)
 	if err == nil {
 		sb.NetworkMode = spec.Network.Mode
@@ -90,6 +92,11 @@ func (d *Daemon) inspect(id string, detail bool) (api.Sandbox, error) {
 		state, _ := store.ReadState(dir)
 		fill(&sb, state)
 		sb.Warnings = append(sb.Warnings, "the supervisor did not answer; the state shown is the last one it wrote")
+	}
+	// An agent on this computer has no network policy, whatever its file or
+	// an older state says (SPEC 14.1).
+	if onHost {
+		sb.NetworkMode = store.NetUnrestricted
 	}
 	return sb, nil
 }

@@ -1,0 +1,87 @@
+#!/bin/sh
+# checkpoint: restorable states of a host agent's work (SPEC 14.1).
+#
+# An agent on the host works in the user's own folder, whose git repository is the user's. The
+# skills used to tell the agent to commit after each step, which in a guest stays in the guest;
+# here it would write into the user's history. Checkpoints go to a repository of their own instead,
+# $GROUNDSTOP_CHECKPOINTS in the sandbox's folder outside the project, with the project as its work
+# tree: the user's .git is never read or written, and .gitignore files are respected.
+#
+#   checkpoint save [message]       record every file now
+#   checkpoint list [n]             the last n checkpoints, newest first
+#   checkpoint diff [path...]       what changed since the last checkpoint
+#   checkpoint restore <path> [id]  one path back as checkpoint id (default: the last) had it
+#
+# A courtesy, like the rest of the kit: it guides a cooperative agent and controls nothing.
+set -eu
+
+repo=${GROUNDSTOP_CHECKPOINTS:-}
+top=${GROUNDSTOP_WORKSPACE:-$PWD}
+if [ -z "$repo" ]; then
+  echo "checkpoint: GROUNDSTOP_CHECKPOINTS is not set; it is meant for agents Groundstop starts on the host" >&2
+  exit 2
+fi
+
+g() {
+  git --git-dir="$repo" --work-tree="$top" -c core.quotepath=off -c core.autocrlf=false \
+    -c user.name="Groundstop checkpoint" -c user.email=checkpoint@groundstop.invalid "$@"
+}
+
+if [ ! -f "$repo/HEAD" ]; then
+  mkdir -p "$repo"
+  git init -q --bare "$repo"
+  # What is rebuilt rather than written: kept out even where the project has no .gitignore.
+  printf '%s\n' node_modules/ .venv/ venv/ __pycache__/ .build/ DerivedData/ .DS_Store .shots/ >"$repo/info/exclude"
+fi
+
+usage() {
+  sed -n '10,13p' "$0" | sed 's/^# //' >&2
+  exit 2
+}
+
+case ${1:-} in
+save)
+  shift
+  message=${*:-checkpoint}
+  g add -A
+  if g rev-parse -q --verify HEAD >/dev/null && g diff --cached --quiet; then
+    echo "nothing changed since the last checkpoint ($(g log -1 --format='%h %s'))"
+    exit 0
+  fi
+  g commit -q -m "$message"
+  echo "saved $(g log -1 --format='%h: %s') ($(g diff-tree --root --no-commit-id --name-only -r HEAD | wc -l | tr -d ' ') files changed)"
+  ;;
+list)
+  if ! g rev-parse -q --verify HEAD >/dev/null; then
+    echo "no checkpoints yet: save one with: checkpoint save \"<what works>\""
+    exit 0
+  fi
+  g log --format='%h  %ad  %s' --date=format:'%H:%M' -n "${2:-20}"
+  ;;
+diff)
+  shift
+  if ! g rev-parse -q --verify HEAD >/dev/null; then
+    echo "no checkpoints yet"
+    exit 0
+  fi
+  # The index is this repository's own, so staging shows new files too and touches nothing of the user's.
+  g add -A
+  g diff --cached --stat HEAD -- "$@"
+  g diff --cached HEAD -- "$@" | head -n 400
+  ;;
+restore)
+  shift
+  [ $# -ge 1 ] || { echo "restore needs a path: checkpoint restore <file> [<checkpoint>]" >&2; exit 2; }
+  path=$1
+  ref=${2:-HEAD}
+  if [ -d "$path" ] && [ "$(cd "$path" && pwd -P)" = "$(cd "$top" && pwd -P)" ]; then
+    echo "restore takes a file or a folder inside the project, not the whole project: the user may be editing other files" >&2
+    exit 2
+  fi
+  g checkout "$ref" -- "$path"
+  echo "restored $path as checkpoint $(g log -1 --format='%h (%s)' "$ref") had it"
+  ;;
+*)
+  usage
+  ;;
+esac

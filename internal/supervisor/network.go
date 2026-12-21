@@ -44,6 +44,10 @@ func (s *Supervisor) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request body is not valid: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if s.onHost {
+		http.Error(w, "this agent runs on this computer, not in a sandbox: Groundstop has no network policy to change for it", http.StatusConflict)
+		return
+	}
 	netChange.Lock()
 	defer netChange.Unlock()
 

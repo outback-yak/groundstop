@@ -370,11 +370,15 @@ func (b *Bridge) toPi(c map[string]any) error {
 
 // environmentFacts are the settings in the shape environment.ts takes.
 func environmentFacts(s guest.Settings) map[string]any {
-	network := map[string]string{"sealed": "model-only", "gated": "gated", "open": "open"}[s.Network]
+	network := map[string]string{"sealed": "model-only", "gated": "gated", "open": "open", "unrestricted": "unrestricted"}[s.Network]
 	if network == "" {
 		network = "model-only"
 	}
 	facts := map[string]any{"network": network, "approvals": s.Approvals}
+	if s.Place == "host" {
+		// An agent on the host has no network policy at all, whatever is kept.
+		facts["place"], facts["network"] = "host", "unrestricted"
+	}
 	if network == "gated" {
 		facts["hosts"] = append([]string{}, s.Allow...)
 		facts["registries"] = s.Registries
@@ -385,6 +389,9 @@ func environmentFacts(s guest.Settings) map[string]any {
 	}
 	if s.Folder != "" {
 		ws["folder"] = s.Folder
+	}
+	if s.Place == "host" {
+		ws["mode"], ws["path"] = "live", s.Path
 	}
 	facts["workspace"] = ws
 	if s.Model != "" {

@@ -82,6 +82,7 @@ The web app (optional: everything it does is also a command):
 
 Sandboxes:
   run [path] [--task "..."]        start a sandbox from a sandbox file or a folder (--scratch: a new one)
+  run [path] --host                run the agent on this computer itself, NOT in a sandbox (asks every time)
   ls                               list sandboxes
   sandbox chat <sandbox>           talk to the agent in this terminal
   sandbox send <sandbox> "..."     send the agent one message and print its answer
@@ -126,6 +127,7 @@ Images (what every sandbox starts from; made in a machine of their own):
   image agent                      install pi, the agent
 
 Other:
+  settings [name value]            show or change a setting: host-agents on|off, naming model|task|folder
   doctor                           check the installation, and find what earlier runs left behind
   version                          print versions
   help [command]                   this text, the arguments of one command, or a topic: tour, extend
@@ -299,6 +301,8 @@ func (a *App) Run(args []string) int {
 		return a.cmdSetup(rest)
 	case "doctor":
 		return a.cmdDoctor(rest)
+	case "settings":
+		return a.cmdSettings(rest)
 	case "run":
 		return a.cmdSandboxRun(rest)
 	case "ls":

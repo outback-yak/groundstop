@@ -93,6 +93,11 @@ type Settings struct {
 	AutoCompaction *bool  `json:"auto_compaction,omitempty"`
 	// Until is the agent's deadline in RFC 3339, empty when it has none.
 	Until string `json:"until,omitempty"`
+	// Place is "host" for an agent that runs on this computer itself (SPEC
+	// 14.1), and empty in a guest. Path is then the folder it works in, by
+	// its absolute path, which is the agent's own working folder.
+	Place string `json:"place,omitempty"`
+	Path  string `json:"path,omitempty"`
 }
 
 // ErrNotReading means the guest has not read what was already sent, and the
