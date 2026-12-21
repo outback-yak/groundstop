@@ -1,0 +1,59 @@
+# The model catalog: catalog/models.toml and the recipes it names, built into
+# catalog.json and published on the release tagged "catalog", where the Mac
+# app's Discover screen reads it:
+#
+#   https://github.com/outback-yak/groundstop/releases/download/catalog/catalog.json
+#
+# The release is a pre-release, so that releases/latest (and so install.sh)
+# never picks it, and it is published again on every change: the catalog
+# grows without a new release of Groundstop. catalog/README.md has the rest.
+
+name: catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - catalog/**
+      - docs/recipes/**
+      - internal/recipe/builtin/**
+      - internal/catalog/**
+      - cmd/groundstop-catalog/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: "0"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Check
+        run: go test -count=1 ./internal/catalog ./internal/recipe
+
+      - name: Build
+        run: |
+          go run ./cmd/groundstop-catalog -o catalog.json
+          sha256sum catalog.json > catalog.json.sha256
+
+      - name: Publish
+        run: |
+          if ! gh release view catalog >/dev/null 2>&1; then
+            gh release create catalog --prerelease --target "$GITHUB_SHA" --title "Model catalog" \
+              --notes "The models the Groundstop team has checked on real Macs, for the Mac app's Discover screen. Published again on every change to catalog/; see catalog/README.md."
+          fi
+          gh release upload catalog catalog.json catalog.json.sha256 --clobber

@@ -952,3 +952,30 @@ func TestDocumentedRecipes(t *testing.T) {
 		}
 	}
 }
+
+// A recipe file (one from the model catalog) is kept as it is, comments and
+// all, and replaces one of the same id only when asked to.
+func TestWriteTextKeepsTheFile(t *testing.T) {
+	s := tempStore(t)
+	text, err := builtinFS.ReadFile("builtin/qwen4.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = bytes.Replace(text, []byte(`id = "qwen4"`), []byte(`id = "qwen4-mine"`), 1)
+	r, path, err := s.WriteText(text, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, text) || r.ID != "qwen4-mine" {
+		t.Errorf("written %s as %q, not as it was", path, r.ID)
+	}
+	if _, _, err := s.WriteText(text, false); err == nil {
+		t.Error("replaced a recipe without being asked")
+	}
+	if _, _, err := s.WriteText(text, true); err != nil {
+		t.Errorf("replace: %v", err)
+	}
+	if _, _, err := s.WriteText([]byte("id = \"x\"\nruntime = \"nope\"\nmodel = \"x\"\n"), false); err == nil {
+		t.Error("wrote a recipe for a runtime that does not exist")
+	}
+}

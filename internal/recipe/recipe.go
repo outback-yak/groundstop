@@ -583,6 +583,46 @@ func (s Store) Write(r *Recipe, replace bool) (string, error) {
 	return path, os.Rename(tmp, path)
 }
 
+// WriteText saves a recipe file as it is, comments and all, once it has been
+// read and validated against its runtime as Write would: a recipe from the
+// model catalog is kept byte for byte as published. replace allows a
+// recipe of the user's with the same id to be replaced.
+func (s Store) WriteText(text []byte, replace bool) (*Recipe, string, error) {
+	if len(text) > 1<<20 {
+		return nil, "", errors.New("the recipe is larger than 1 MiB")
+	}
+	r, err := Parse(text)
+	if err != nil {
+		return nil, "", err
+	}
+	if !ValidID(r.ID) {
+		return nil, "", fmt.Errorf("id %q is not a recipe id", r.ID)
+	}
+	rt, err := s.Runtimes().Find(r.Runtime)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := r.Validate(rt); err != nil {
+		return nil, "", err
+	}
+	if err := os.MkdirAll(s.RecipeDir(), 0o700); err != nil {
+		return nil, "", err
+	}
+	path := filepath.Join(s.RecipeDir(), r.ID+".toml")
+	if _, err := os.Stat(path); err == nil && !replace {
+		return nil, "", fmt.Errorf("%s exists already; add --replace to replace it, or remove it first with: groundstop model rm %s", path, r.ID)
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, text, 0o600); err != nil {
+		return nil, "", err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return nil, "", err
+	}
+	r.Source = path
+	return r, path, nil
+}
+
 // Encode writes a recipe as the TOML a user edits.
 func Encode(r *Recipe) ([]byte, error) {
 	var sb strings.Builder

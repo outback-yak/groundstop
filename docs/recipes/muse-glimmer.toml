@@ -1,0 +1,64 @@
+# Muse Glimmer 30B (Meta, dense) for a Mac with 48 GB or more. UNTESTED with Groundstop.
+#
+# Made 2026-12-21 from the Hub's metadata alone (groundstop model add, plus the DFlash drafter
+# the repository ships, added by hand): nothing was downloaded and the model was not run with
+# Groundstop. The memory figure is model add's estimate, not a measurement. Until it passes
+# groundstop model check, the catalog lists it as being tested. An earlier run outside
+# Groundstop (llama.cpp on an M1 Max, 2026-09-28) wrote 13.5 tokens a second, and the DFlash
+# drafter gave 1.17x on code and about 1.0x on prose; the model always reasons.
+#
+# Runtime: the built-in llama.cpp. It serves the drafter with --spec-type draft-dflash, as
+# scripts/serve.sh muse did in September; whether release b13026 loads the architecture
+# "muse-glimmer" is what groundstop model check will tell.
+id = "muse-glimmer"
+label = "Muse Glimmer 30B Q4_K_M · llama.cpp"
+note = "Untested with Groundstop: made from the Hub's metadata, not yet run. Meta's dense 30B with its vision tower and its DFlash drafter. 4 lanes sharing 131,072 tokens. The memory figure is an estimate."
+model = "muse-glimmer-30b"
+runtime = "llama.cpp"
+memory = 27800000000   # estimated by groundstop model add on 2026-12-21, not measured
+
+[[file]]
+role = "model"
+repo = "meta-models/Muse-Glimmer-30B-GGUF"
+revision = "b44f1072cf75e918a1b82a3a17b45c4389b076e7"
+path = "Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf"
+size = 16756683904
+sha256 = "4cc57c0f51040a226e5a72cc47b7613f7772950e460a665f7083de89f183f60e"
+
+[[file]]
+role = "mmproj"
+repo = "meta-models/Muse-Glimmer-30B-GGUF"
+revision = "b44f1072cf75e918a1b82a3a17b45c4389b076e7"
+path = "mmproj-Muse-Glimmer-30B-Q4_K_M.gguf"
+size = 1400328928
+sha256 = "f48b452316f9b213758e8659444029b961a24a07f99a1abb2a9f88b06f7c00c6"
+
+# The DFlash drafter from the same repository and commit.
+[[file]]
+role = "draft"
+repo = "meta-models/Muse-Glimmer-30B-GGUF"
+revision = "b44f1072cf75e918a1b82a3a17b45c4389b076e7"
+path = "dflash-Muse-Glimmer-30B-Q4_K_M.gguf"
+size = 1631208128
+sha256 = "b2e808bf656086fe86bd0d0bd990f01d33e377537a07c02d45371517c8b264ef"
+
+[serve]
+context = 65536    # per lane
+lanes = 4
+pool = 131072      # the lanes share it; 53 kB a token at f16, from the model's header
+kv = "f16"
+draft = "dflash"   # llama-server --spec-type draft-dflash -md <drafter>
+ngram = true
+images = true
+
+[shape]
+arch = "muse-glimmer"
+kv_bytes_per_token_f16 = 53248
+
+# What an agent is told. Its chat template has no switch for thinking (model add found none):
+# it reasons on every turn, so no thinking levels are offered.
+[agent]
+about = "Muse Glimmer 30B (Meta): a dense 30-billion-parameter model with a vision tower that reasons on every turn, served with 65,536 tokens of context."
+context_window = 65536
+images = true
+max_output_tokens = 32768

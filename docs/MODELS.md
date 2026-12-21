@@ -259,6 +259,26 @@ With `--here` the command downloads by itself instead, with the whole environmen
 shell, `HF_ENDPOINT` included: Ctrl-C stops it, and running it again resumes. Add `--from <dir>`
 to the same command to take what you have and download the rest.
 
+## The model catalog
+
+The models the Groundstop team has run with Groundstop on real Macs are published as a catalog
+([catalog/README.md](../catalog/README.md)), which the Mac app shows under **Models › Discover**:
+each model with who made it, what it is good for, whether it fits your Mac, how it was checked
+and how fast it was. Its **Get** button adds the model's recipe and downloads it. A recipe from
+the catalog, or any recipe file, is added from a terminal with:
+
+```bash
+groundstop model add <file.toml>
+```
+
+which checks it against its runtime and copies it into your recipes folder as it is, comments
+and all. `--replace` replaces a recipe of yours with the same id, `--pull` downloads at once.
+
+A model the team is still testing may come with a recipe that was made but not yet run. Muse
+Glimmer 30B is one: [recipes/muse-glimmer.toml](recipes/muse-glimmer.toml) pins its 4-bit
+files, its vision tower and its DFlash drafter for the built-in `llama.cpp`, with an estimated
+27.8 GB of memory. Run `groundstop model check muse-glimmer` before giving it real work.
+
 ## Adding a model from Hugging Face
 
 ```bash
@@ -529,10 +549,11 @@ To use it:
    groundstop runtime trust llama-next
    ```
 
-4. Put the recipe [recipes/nemochonk.toml](recipes/nemochonk.toml) into your recipes folder:
+4. Add the recipe [recipes/nemochonk.toml](recipes/nemochonk.toml) (the Mac app's **Get** in
+   Models › Discover does the same):
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/outback-yak/groundstop/main/docs/recipes/nemochonk.toml -o ~/.local/state/groundstop/recipes/nemochonk.toml
+   curl -fsSL https://raw.githubusercontent.com/outback-yak/groundstop/main/docs/recipes/nemochonk.toml -o nemochonk.toml && groundstop model add nemochonk.toml
    ```
 
 5. Download it, check it, and start it:

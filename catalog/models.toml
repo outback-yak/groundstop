@@ -1,0 +1,158 @@
+# Groundstop's model catalog: the models the Groundstop team has run with Groundstop on real
+# Macs, for the Mac app's Discover screen. catalog/README.md says how an entry is added and how
+# the catalog is published; internal/catalog checks every entry.
+#
+# What follows from a recipe (download, memory, context, runtime, images) is read from the
+# recipe. Write here only what a person needs to choose, and how the model was checked.
+
+[[model]]
+id = "qwen4s"
+status = "verified"
+featured = true
+name = "Qwen4 35B-A3B"
+variant = "4-bit · Splash"
+maker = "Qwen"
+parameters = "35B, 3B active"
+summary = "The default on a big Mac: a fast mixture-of-experts coder that reads images, on the Splash engine."
+about = """
+Qwen's 35-billion-parameter mixture of experts, of which about 3 billion work on each token, in
+Unsloth's 4-bit dynamic quant, with its vision tower. Served by Splash, an unofficial fork of
+Inco AI's engine for M1 and M2 Macs, with Inco's DFlash2 draft model: about 1.6 times
+llama.cpp's speed writing, and eight lanes of 400,000 tokens in the memory llama.cpp needs for
+three of 131,072. Splash is one person's fork; Groundstop pins its releases by checksum.
+"""
+tags = ["coding", "agents", "vision", "thinking", "long-context", "fast"]
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+homepage = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
+mac_memory_gb = 64
+requires = "macOS 26.4 or newer, for the Splash runtime."
+added = "2026-12-16"
+builtin = "qwen4s"
+
+[model.check]
+date = "2026-12-18"
+on = "M2 Max, 96 GB"
+runtime = "splash-m1 1.8.1-m1"
+decode_tok_s = 74
+prefill_tok_s = 981
+result = "Passed groundstop model check: tool calls, a thinking budget, an image in a tool result."
+
+[[model]]
+id = "qwen4"
+status = "verified"
+name = "Qwen4 35B-A3B"
+variant = "4-bit · llama.cpp"
+maker = "Qwen"
+parameters = "35B, 3B active"
+summary = "The same model on the official llama.cpp, for a 48 GB Mac."
+about = """
+Qwen's 35-billion-parameter mixture of experts in Unsloth's 4-bit dynamic quant (attention and
+shared experts at 8 bits, within noise of 8-bit on Unsloth's tests), with its vision tower,
+served by the official llama.cpp release. On a Mac with 64 GB or more, qwen4s serves the same
+files faster and with more context.
+"""
+tags = ["coding", "agents", "vision", "thinking"]
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+homepage = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
+mac_memory_gb = 48
+added = "2026-12-04"
+builtin = "qwen4"
+
+[model.check]
+date = "2026-12-18"
+on = "M2 Max, 96 GB"
+runtime = "llama.cpp b13026"
+result = "Passed groundstop model check; 35.2 GB wired after a 34k-token prompt and an image."
+
+[[model]]
+id = "qwen4-iq2xs"
+status = "verified"
+name = "Qwen4 35B-A3B"
+variant = "2-bit · llama.cpp"
+maker = "Qwen"
+parameters = "35B, 3B active"
+summary = "Qwen4 squeezed into a 24 or 32 GB Mac: passed as many tasks as 4-bit, with more words to get there."
+about = """
+Unsloth's 2-bit dynamic quant of Qwen4 35B-A3B: 13 GB on the GPU where 4-bit takes 25. In this
+project's 20-task suite it passed as many tasks as 4-bit (39 of 40) and called tools as cleanly,
+but wrote 73% more tokens to get there. Text only, to save 2 GB: it is served without the vision
+tower. Two lanes sharing 65,536 tokens.
+"""
+tags = ["coding", "agents", "thinking", "small"]
+license = "Apache-2.0"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0"
+homepage = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
+mac_memory_gb = 24
+added = "2026-12-18"
+builtin = "qwen4-iq2xs"
+
+[model.check]
+date = "2026-12-18"
+on = "M2 Max, 96 GB"
+runtime = "llama.cpp b13026"
+result = "39 of 40 tasks in the project's suite, like 4-bit; 16.9 GB wired after a 34k-token prompt."
+
+[[model]]
+id = "nemochonk"
+status = "verified"
+name = "NemoChonk Nano 95B-A7B"
+variant = "MXFP4 · your llama.cpp"
+maker = "Mistral"
+parameters = "95B, 7B active"
+summary = "Mistral 5 Nano, preview: a big mixture of experts with a vision tower, for a Mac with 96 GB. A third of qwen4s's speed."
+about = """
+The preview of Mistral 5 Nano: 95 billion parameters, of which about 7 billion work on each
+token, in Mistral's own MXFP4 weights, with its vision tower and multi-token prediction head.
+It always thinks: its template takes low, high and max and has no off. Four lanes share 262,144
+tokens. Whether it does an agent's work better than Qwen4 was not measured; that it is about
+three times slower was. No llama.cpp release loads it yet, so it runs on a llama.cpp you build.
+"""
+tags = ["vision", "thinking", "big", "preview"]
+license = "Mistral 5 ecosystem open weight"
+homepage = "https://huggingface.co/ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+mac_memory_gb = 96
+requires = "A llama.cpp you build from master, as the runtime llama-next. The steps are in docs/MODELS.md."
+requires_url = "https://github.com/outback-yak/groundstop/blob/main/docs/MODELS.md#a-bigger-mac"
+added = "2026-12-18"
+recipe = "docs/recipes/nemochonk.toml"
+
+[model.check]
+date = "2026-12-18"
+on = "M2 Max, 96 GB"
+runtime = "llama.cpp 0e66cad (master)"
+decode_tok_s = 26
+prefill_tok_s = 385
+result = "Passed groundstop model check: tool calls, a thinking budget, an image in a tool result."
+
+[[model]]
+id = "muse-glimmer"
+status = "testing"
+name = "Muse Glimmer 30B"
+variant = "4-bit · llama.cpp"
+maker = "Meta"
+parameters = "30B, dense"
+summary = "Meta's dense 30B with a vision tower and its DFlash drafter. Its recipe is here to try; the team has not run it with Groundstop yet."
+about = """
+A dense 30-billion-parameter model from Meta that reasons on every turn, in the 4-bit quant its
+makers publish, with its vision tower and the DFlash drafter from the same repository, served by
+the built-in llama.cpp. The recipe was made from the repository's metadata: every file is pinned
+by checksum, but nothing here has been downloaded or run with Groundstop, and the memory it
+takes is an estimate. An earlier run outside Groundstop, on an M1 Max, put it level with
+Qwen3.8-27B; its drafter helped little on that Mac. It becomes verified once it passes
+groundstop model check.
+"""
+tags = ["coding", "vision", "thinking"]
+homepage = "https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF"
+mac_memory_gb = 48
+added = "2026-12-21"
+recipe = "docs/recipes/muse-glimmer.toml"
+
+[model.check]
+date = "2026-09-28"
+on = "M1 Max, 32 GB"
+runtime = "llama.cpp, outside Groundstop"
+decode_tok_s = 13.5
+prefill_tok_s = 132
+result = "Outside Groundstop only: 13.5 tokens a second writing; the DFlash drafter gave 1.17x on code. Not yet run with Groundstop."

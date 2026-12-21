@@ -43,6 +43,8 @@ tuned; your own are in the recipes folder of the state directory.
   show <id>                   a model's recipe, files and last check
   add <owner/repo>            make a recipe from a GGUF repository of Hugging Face
                               (--quant, --context, --lanes, --draft, --id; see --help)
+  add <file.toml>             add a recipe file as it is, such as one from the model
+                              catalog (--replace replaces yours of the same id)
   pull <id> [--from <dir>]    download its files and runtime, verified; --from links
                               files you already have instead (--cancel stops a download)
   check <id>                  start it and try it as an agent would: tools, thinking
@@ -219,7 +221,7 @@ func (a *App) cmdModelShow(args []string) int {
 // ---- model add ----
 
 func (a *App) cmdModelAdd(args []string) int {
-	const synopsis = "model add <owner/repo> [--quant Q] [--id ID] [--context N] [--lanes N] [--kv TYPE] [--draft owner/repo] [--runtime NAME] [--revision SHA] [--no-images] [--pull] [--yes] [--json]"
+	const synopsis = "model add <owner/repo> [--quant Q] [--id ID] [--context N] [--lanes N] [--kv TYPE] [--draft owner/repo] [--runtime NAME] [--revision SHA] [--no-images] [--pull] [--yes] [--json]\n       groundstop model add <file.toml> [--replace] [--pull] [--yes] [--json]"
 	c := a.newCommand("model add")
 	c.about = "Makes a recipe for a GGUF repository of Hugging Face, without downloading the model: it lists\n" +
 		"the files with their checksums, reads the model's header to size its KV cache, picks the largest\n" +
@@ -237,12 +239,22 @@ func (a *App) cmdModelAdd(args []string) int {
 	noImages := c.fs.Bool("no-images", false, "leave out the vision tower even when the repository has one")
 	pull := c.fs.Bool("pull", false, "download it at once")
 	yes := c.fs.Bool("yes", false, "write the recipe without asking")
+	replace := c.fs.Bool("replace", false, "with a recipe file: replace your recipe of the same id")
 	if code := a.parse(c, synopsis, args, 1, 1); code >= 0 {
 		return code
 	}
 	store, err := a.store()
 	if err != nil {
 		return a.fail(c, err)
+	}
+	if strings.HasSuffix(c.args[0], ".toml") {
+		if *quant != "" || *id != "" || *ctxTokens != 0 || *lanes != 0 || *kv != "" || *draft != "" || *runtimeName != "" || *revision != "" || *noImages {
+			return a.usageError(c, synopsis, "a recipe file is added as it is: edit the file, or add it and then: groundstop model edit <id>")
+		}
+		return a.addRecipeFile(c, store, c.args[0], *replace, *yes, *pull)
+	}
+	if *replace {
+		return a.usageError(c, synopsis, "--replace is for a recipe file")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -306,6 +318,49 @@ func (a *App) cmdModelAdd(args []string) int {
 		fmt.Fprintf(a.Stdout, "Wrote %s\n", path)
 	}
 	if *pull {
+		return a.cmdModelPull([]string{r.ID})
+	}
+	if !*c.json {
+		fmt.Fprintf(a.Stdout, "Next: groundstop model pull %s  (%s), then: groundstop model check %s\n", r.ID, size(r.Bytes()), r.ID)
+	}
+	return ExitOK
+}
+
+// addRecipeFile adds a recipe file as it is: read, checked against its
+// runtime, and copied into the recipes folder with its comments.
+func (a *App) addRecipeFile(c *command, store recipe.Store, path string, replace, yes, pull bool) int {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return a.fail(c, err)
+	}
+	r, err := recipe.Parse(text)
+	if err != nil {
+		return a.fail(c, fmt.Errorf("%s: %w", path, err))
+	}
+	if !*c.json {
+		fmt.Fprintf(a.Stdout, "The recipe %s: %s\n", r.ID, r.Label)
+		fmt.Fprintf(a.Stdout, "  runtime %s; %d files, %s; memory about %s\n", r.Runtime, len(r.Files), size(r.Bytes()), size(r.MemoryBytes()))
+	}
+	if !yes {
+		if !a.Interactive {
+			fmt.Fprintln(a.Stdout, "\nNothing written. Add --yes to write the recipe.")
+			return ExitWaiting
+		}
+		if !a.confirm("\nAdd this recipe?") {
+			fmt.Fprintln(a.Stdout, "Nothing written.")
+			return ExitWaiting
+		}
+	}
+	r, dest, err := store.WriteText(text, replace)
+	if err != nil {
+		return a.fail(c, err)
+	}
+	if *c.json {
+		a.printJSON(map[string]any{"id": r.ID, "path": dest, "recipe": r})
+	} else {
+		fmt.Fprintf(a.Stdout, "Wrote %s\n", dest)
+	}
+	if pull {
 		return a.cmdModelPull([]string{r.ID})
 	}
 	if !*c.json {
