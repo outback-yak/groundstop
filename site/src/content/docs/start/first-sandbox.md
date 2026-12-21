@@ -40,8 +40,8 @@ curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/in
 ```
 
 Until the first release there are only release candidates, which `latest` does not pick: put
-`GROUNDSTOP_VERSION=v0.1.0-rc2` before `sh`, and the candidate's address
-(`releases/download/v0.1.0-rc2/install.sh`) in place of `latest/download/install.sh`.
+`GROUNDSTOP_VERSION=v0.1.0-rc3` before `sh`, and the candidate's address
+(`releases/download/v0.1.0-rc3/install.sh`) in place of `latest/download/install.sh`.
 
 The installer downloads the latest release, checks it against the checksums the release
 publishes, and puts `groundstop` in `~/.local/bin`, for your user only. It says so when that

@@ -196,7 +196,7 @@ curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/in
 
 Until the first release there are only release candidates, which `latest` does not pick: name
 one, as in
-`curl -fsSL https://github.com/outback-yak/groundstop/releases/download/v0.1.0-rc2/install.sh | GROUNDSTOP_VERSION=v0.1.0-rc2 sh`.
+`curl -fsSL https://github.com/outback-yak/groundstop/releases/download/v0.1.0-rc3/install.sh | GROUNDSTOP_VERSION=v0.1.0-rc3 sh`.
 
 The installer downloads the latest release, checks it against the checksums the release
 publishes, and puts `groundstop` in `~/.local/bin` and its engine in `~/.local/libexec/groundstop`,
