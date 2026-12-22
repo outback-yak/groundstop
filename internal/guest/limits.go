@@ -19,8 +19,9 @@ type Limits struct {
 	MaxTextBytes int `json:"max_text_bytes"`
 	// MaxNameBytes is the longest identifier or name kept from one message.
 	MaxNameBytes int `json:"max_name_bytes"`
-	// EventsPerSecond and Burst bound how many lines are looked at. Lines
-	// above the rate are dropped unparsed.
+	// EventsPerSecond and Burst bound how many lines are looked at. Above
+	// the rate the supervisor stops reading for a moment, which makes the
+	// guest wait. No line is dropped for it.
 	EventsPerSecond int `json:"events_per_second"`
 	Burst           int `json:"burst"`
 	// BytesPerSecond bounds how fast the supervisor reads at all. Above it
@@ -85,7 +86,7 @@ func (l Limits) Normalized() Limits { return l.withDefaults() }
 // Names of the bounds reported in limit.hit events.
 const (
 	BoundLineLength = "line_length"       // a line longer than MaxLineBytes
-	BoundRate       = "events_per_second" // more lines than the rate allows
+	BoundRate       = "events_per_second" // reading was paused to hold the line rate
 	BoundBytes      = "bytes_per_second"  // reading was paused to hold the byte rate
 	BoundSchema     = "schema"            // a line that is not a well-formed message
 	BoundTextSize   = "message_size"      // a text field was cut

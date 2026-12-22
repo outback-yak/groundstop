@@ -219,12 +219,14 @@ func (r *Reader) Run(ctx context.Context, src io.Reader) error {
 		}
 		if len(bytes.TrimSpace(line)) > 0 {
 			r.lines.Add(1)
-			if bucket.take() {
-				r.safeHandle(line)
-			} else {
+			// Above the rate the guest waits; the line is not dropped. A
+			// dropped line may be the one that says a turn has ended, and
+			// the sandbox would then look busy for ever.
+			if err := bucket.wait(ctx, func() { r.rep.hit(BoundRate) }); err != nil {
 				r.dropped.Add(1)
-				r.rep.hit(BoundRate)
+				return err
 			}
+			r.safeHandle(line)
 		}
 		if err != nil {
 			return endOf(err)
@@ -583,6 +585,30 @@ func (b *bucket) take() bool {
 	}
 	b.tokens--
 	return true
+}
+
+// wait takes a token, and sleeps until there is one. onPause is called once
+// when it has to sleep. It returns early, without a token, when ctx ends.
+func (b *bucket) wait(ctx context.Context, onPause func()) error {
+	if b.take() {
+		return nil
+	}
+	onPause()
+	for {
+		// A microsecond more than the sum says, so that rounding does not
+		// make it wake just before the token is there.
+		need := time.Duration((1-b.tokens)/b.rate*float64(time.Second)) + time.Microsecond
+		t := time.NewTimer(need)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return ctx.Err()
+		case <-t.C:
+		}
+		if b.take() {
+			return nil
+		}
+	}
 }
 
 // throttle reads from src no faster than perSecond bytes a second. When the
