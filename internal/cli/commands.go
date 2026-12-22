@@ -60,7 +60,7 @@ func (a *App) cmdDaemon(args []string) int {
 		}
 	}
 	if *driverName == "" && drivers.Default() == "" {
-		logger.Warn("Groundstop has no virtual machine driver for this platform yet, so this daemon cannot start sandboxes; see the README for --driver fake")
+		logger.Warn("Groundstop has no virtual machine driver for this platform yet, so this daemon cannot start sandboxes; see docs/DEVELOPMENT.md for --driver fake")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

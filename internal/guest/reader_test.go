@@ -273,11 +273,12 @@ func TestEndlessOutputWithoutNewline(t *testing.T) {
 	}
 }
 
-// Valid messages without end are held to the event rate; what is over it
-// is dropped and counted.
+// Valid messages without end are held to the event rate: the reader pauses,
+// which makes the guest wait, and drops nothing for it.
 func TestFloodIsHeldToTheRate(t *testing.T) {
 	lim := DefaultLimits()
 	lim.EventsPerSecond, lim.Burst = 100, 100
+	lim.MaxLineBytes = 256 // a small buffer, so little is read ahead
 	lim.ReportMillis = 50
 	rec := &recorder{}
 	r := NewReader(lim, rec)
@@ -290,20 +291,59 @@ func TestFloodIsHeldToTheRate(t *testing.T) {
 	if n := len(rec.agent); n < 100 || n > 260 {
 		t.Fatalf("%d messages were let through in one second at 100/s with a burst of 100", n)
 	}
-	stats := r.Stats()
-	// The source restarts its chunk on every read, so a few lines arrive
-	// cut in two; those are dropped by the schema check, not by the rate.
-	if rec.limit(BoundRate) == 0 || rec.limit(BoundRate)+rec.limit(BoundSchema) != stats.Dropped {
-		t.Fatalf("rate hits %d, schema hits %d, dropped %d", rec.limit(BoundRate), rec.limit(BoundSchema), stats.Dropped)
+	if rec.limit(BoundRate) == 0 {
+		t.Fatal("reading was never paused to hold the event rate")
 	}
-	if stats.Lines < 1000 {
-		t.Fatalf("only %d lines were read; the flood did not flood", stats.Lines)
+	// The source restarts its chunk on every read, so a few lines arrive
+	// cut in two; the schema check drops those, and nothing else is dropped.
+	stats := r.Stats()
+	if rec.limit(BoundSchema) != stats.Dropped || stats.Lines != stats.Accepted+stats.Dropped {
+		t.Fatalf("schema hits %d, stats %+v: a line was dropped for the rate", rec.limit(BoundSchema), stats)
+	}
+	if src.taken > 64<<10 {
+		t.Fatalf("read %d bytes ahead of the rate", src.taken)
+	}
+}
+
+// The end of a turn that comes in a burst above the rate still arrives, and
+// last. When it was dropped, the sandbox looked busy for ever.
+func TestBurstKeepsTheEndOfTheTurn(t *testing.T) {
+	lim := DefaultLimits()
+	lim.EventsPerSecond, lim.Burst = 500, 20
+	lim.ReportMillis = 10
+	const n = 100
+	rec, stats := run(t, lim, strings.Repeat(`{"type":"message","text":"x"}`+"\n", n)+
+		`{"type":"state","state":"idle"}`+"\n")
+	if len(rec.agent) != n || stats.Dropped != 0 {
+		t.Fatalf("%d of %d messages arrived, %d dropped", len(rec.agent), n, stats.Dropped)
+	}
+	if len(rec.states) != 1 || rec.states[0] != "idle" {
+		t.Fatalf("the end of the turn did not arrive: %v", rec.states)
+	}
+	if rec.limit(BoundRate) == 0 {
+		t.Fatal("the burst was not recorded")
+	}
+}
+
+// A reader that waits for the rate stops waiting when it is told to end, so a
+// flooding guest cannot hold up the stop of its sandbox.
+func TestWaitForTheRateEndsWithTheContext(t *testing.T) {
+	lim := DefaultLimits()
+	lim.EventsPerSecond, lim.Burst = 1, 1
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	r := NewReader(lim, &recorder{})
+	start := time.Now()
+	err := r.Run(ctx, strings.NewReader(strings.Repeat(`{"type":"message","text":"x"}`+"\n", 60)))
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
+		t.Fatalf("run ended with %v after %v", err, time.Since(start))
 	}
 }
 
 // A flood of violations must not become a flood of reports.
 func TestLimitReportsAreBounded(t *testing.T) {
 	lim := fast()
+	lim.EventsPerSecond, lim.Burst = 1_000_000_000, 1_000_000_000 // only the schema is hit
 	lim.ReportMillis = 100
 	counter := &countingSink{}
 	r := NewReader(lim, counter)

@@ -23,8 +23,8 @@ with the fake driver.
 ## Tests on a real virtual machine
 
 The suites that boot real machines (SPEC section 16) use the `gondolin` driver and are behind
-the `vm` build tag. They need macOS on Apple silicon and the data directory set up as the README
-says: `groundstop start` does it, and `make runtime`, `groundstop image agent` and
+the `vm` build tag. They need macOS on Apple silicon and the data directory set up as
+[docs/INSTALL.md](docs/INSTALL.md) says: `groundstop start` does it, and `make runtime`, `groundstop image agent` and
 `groundstop image build` are its three steps:
 
 ```bash

@@ -41,4 +41,5 @@ applied, and prompt injection as such.
 
 ## Versions
 
-There has been no release yet. Fixes go to the main branch.
+There are release candidates and no final release yet. Fixes go to the main branch and into the
+next candidate; older candidates get none.

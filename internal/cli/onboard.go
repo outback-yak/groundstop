@@ -55,7 +55,7 @@ func (a *App) cmdSetup(args []string) int {
 	printSteps(out, report, true)
 
 	if computer := report.Step(onboard.StepComputer); computer != nil && computer.State == onboard.Blocked {
-		fmt.Fprintln(out, "\nReal sandboxes cannot run on this computer yet. The README's two-minute demo shows the commands with a")
+		fmt.Fprintln(out, "\nReal sandboxes cannot run on this computer yet. The two-minute demo in docs/DEVELOPMENT.md shows the commands with a")
 		fmt.Fprintln(out, "stand-in that isolates nothing: groundstop daemon --driver fake")
 		if *c.json {
 			a.printJSON(report)

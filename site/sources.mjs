@@ -23,10 +23,7 @@ export const generated = [
 		title: 'Requirements',
 		description: 'What Groundstop needs: a Mac with Apple silicon and 24 GB of memory or more, which model suits which Mac, and memory for the model and the sandboxes together.',
 		parts: [
-			{ text: '## Which Mac?' },
-			{ md: 'README.md', section: 'Which Mac?' },
-			{ text: '## What you need' },
-			{ md: 'README.md', section: 'Requirements' },
+			{ md: 'docs/REQUIREMENTS.md' },
 		],
 	},
 	{
@@ -62,7 +59,7 @@ export const generated = [
 		title: 'Command line',
 		description: 'Every groundstop command: the everyday ones with what they do, and the full list as groundstop help prints it.',
 		parts: [
-			{ md: 'README.md', section: 'Every day' },
+			{ md: 'docs/COMMANDS.md', section: 'Every day' },
 			{ text: '## Every command\n\nWhat `groundstop help` prints. `groundstop help <command>` has the arguments of one command, and section 12 of the [specification](docs/SPEC.md) is the contract.' },
 			{ go: 'internal/cli/cli.go', const: 'usage', as: 'code' },
 		],
@@ -95,7 +92,7 @@ export const generated = [
 
 /** Hand-written pages, and what each was written against: a file, `file#Section heading`, or `file.go#constName`. */
 export const handWritten = {
-	index: ['README.md#Requirements', 'README.md#Not built yet'],
+	index: ['README.md#What you need', 'README.md#Not built yet'],
 	'start/first-sandbox': ['README.md#Quick start', 'docs/ONBOARDING.md#The steps', 'internal/onboard/report.go#FirstTask'],
 	'guides/sandbox-file': [
 		'internal/cli/topics.go#extendText',
@@ -117,6 +114,6 @@ export const handWritten = {
 		'docs/SPEC.md#9.3 Long tasks: project instructions, skills and a deadline',
 		'docs/SPEC.md#6.4 Protected paths',
 	],
-	'guides/base-disk': ['internal/cli/topics.go#extendText', 'internal/cli/cli.go#imageUsage', 'README.md#Real sandboxes: the `gondolin` driver'],
-	'guides/troubleshooting': ['docs/ONBOARDING.md#When something is broken', 'README.md#Every day', 'docs/SPEC.md#12. Command line'],
+	'guides/base-disk': ['internal/cli/topics.go#extendText', 'internal/cli/cli.go#imageUsage', 'docs/INSTALL.md#Real sandboxes: the `gondolin` driver'],
+	'guides/troubleshooting': ['docs/ONBOARDING.md#When something is broken', 'docs/COMMANDS.md#Every day', 'docs/SPEC.md#12. Command line'],
 };

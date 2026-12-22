@@ -116,4 +116,7 @@ jobs:
         run: |
           pre=""
           case "$VERSION" in *-*) pre="--prerelease";; esac
-          gh release create "$VERSION" dist/* --verify-tag --title "Groundstop $VERSION" --generate-notes $pre
+          # The notes are docs/releases/<tag>.md; without one, GitHub's list of changes.
+          notes="--generate-notes"
+          [ ! -f "docs/releases/$VERSION.md" ] || notes="--notes-file docs/releases/$VERSION.md"
+          gh release create "$VERSION" dist/* --verify-tag --title "Groundstop $VERSION" $notes $pre

@@ -66,7 +66,7 @@ func (d *Daemon) onboarding(ctx context.Context) onboard.Report {
 	if drivers.Default() == "" && !(running && d.driver != nil) {
 		platform.OK = false
 		platform.Detail = platformName(host) + ": Groundstop has no virtual machine driver for this platform yet. Real sandboxes run on macOS on Apple silicon"
-		platform.Fix = "the README's two-minute demo runs anywhere, with a stand-in that isolates nothing"
+		platform.Fix = "the two-minute demo in docs/DEVELOPMENT.md runs anywhere, with a stand-in that isolates nothing"
 	}
 	computer.Checks = append(computer.Checks, platform)
 	memory := onboard.Check{Name: "memory", OK: true, Detail: "not known"}

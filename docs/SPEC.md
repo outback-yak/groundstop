@@ -847,7 +847,8 @@ Everything an agent emits is written by the guest, so:
 
 - The supervisor MUST bound every read: the length of a line, the size of a message, the number
   of events per second, and the memory it keeps per sandbox. Hitting a bound is recorded and
-  never fatal to the supervisor.
+  never fatal to the supervisor. A guest above a rate is made to wait; its messages are not
+  dropped for it, because one of them may be the end of a turn.
 - Every message is checked against a schema. Unknown types are ignored. Wrong types are dropped.
   No message from the guest can raise an error outside its own handler.
 - Identifiers that arrive from the guest are data. They are never placed in a file path, a URL

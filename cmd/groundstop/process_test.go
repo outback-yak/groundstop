@@ -269,8 +269,10 @@ func TestHostileGuestOutputNeverStopsASupervisor(t *testing.T) {
 		if sb.State == store.StateFailed || sb.State == store.StateStopped {
 			t.Errorf("%s: guest output changed the sandbox to %s", c.behavior, sb.State)
 		}
-		if sb.GuestInput == nil || sb.GuestInput.Dropped == 0 {
-			t.Errorf("%s: nothing was counted as dropped: %+v", c.behavior, sb.GuestInput)
+		// A flood of valid messages is slowed down, not dropped: one of
+		// them could be the end of a turn.
+		if sb.GuestInput == nil || (sb.GuestInput.Dropped == 0) != (c.behavior == fake.Flood) {
+			t.Errorf("%s: dropped lines: %+v", c.behavior, sb.GuestInput)
 		}
 
 		log := h.log(id)

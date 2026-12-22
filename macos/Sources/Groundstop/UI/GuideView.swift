@@ -336,7 +336,7 @@ private struct DaemonStep: View {
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            CommandLine_("curl -fsSL https://github.com/outback-yak/groundstop/releases/latest/download/install.sh | sh")
+                            CommandLine_("curl -fsSL https://raw.githubusercontent.com/outback-yak/groundstop/main/scripts/install.sh | sh")
                         }
                         HStack {
                             if cli != nil || CLI.bundled != nil {
