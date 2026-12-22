@@ -50,8 +50,8 @@ extension AppModel {
     }
 
     /// Puts the command this app carries in place of the installed one, and
-    /// moves the daemon onto it. Sandboxes keep running (README, "Install in
-    /// detail": groundstop start moves a running daemon onto a new version).
+    /// moves the daemon onto it. Sandboxes keep running (docs/INSTALL.md:
+    /// groundstop start moves a running daemon onto a new version).
     func updateCommand() async {
         _ = await act("cli-update") {
             let binary = try CLI.installFromBundle()

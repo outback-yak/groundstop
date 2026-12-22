@@ -82,7 +82,7 @@ enum CLI {
     /// marked program from a terminal or a login service. The user opened the
     /// app and asked it to install its command, so the copies it installs are
     /// cleared of the mark, as the installer's own are never marked at all
-    /// (README, "Install in detail").
+    /// (docs/INSTALL.md).
     private static func clearDownloadMark(_ path: String) {
         removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW)
         guard let walker = FileManager.default.enumerator(atPath: path) else { return }
