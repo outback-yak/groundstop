@@ -50,7 +50,7 @@ Qwen4-35B-A3B, one for each size of Mac. Read this before downloading 25 or 37 G
   recipe's `memory`.
 - **A model starts when it fits in 85% of the computer's memory** (below). That rule does not
   count sandboxes. A sandbox takes from 0.4 GB idle to 2.6 GB at the most with the default
-  setting; the README's "Memory" section has the measurements and what each model leaves on
+  setting; "Memory" in [REQUIREMENTS.md](REQUIREMENTS.md) has the measurements and what each model leaves on
   each size of Mac.
 - **Which model `groundstop setup` suggests**: of the models that start and leave room for two
   sandboxes at their most, the one its recipe prefers most (`prefer`); when none leaves room
@@ -97,7 +97,7 @@ What a recipe downloads is in the data directory, which holds nothing of a sandb
 | `runtimes/<name>-<version>/` | An installed version of a built-in runtime. |
 
 The state directory is `~/.local/state/groundstop` and the data directory
-`~/.local/share/groundstop` unless the environment says otherwise (README, "Where things are").
+`~/.local/share/groundstop` unless the environment says otherwise ([DEVELOPMENT.md](DEVELOPMENT.md), "Where things are").
 
 A recipe has these parts. This one is shortened from the built-in `qwen4`, which lists three
 files:

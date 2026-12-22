@@ -319,7 +319,7 @@ Intended, and not in place:
 - **Fuzzing for the rest of what parses guest bytes:** the gateway's decision and its model
   request check, the reader of the engine's messages, the archive a guest hands back, and the
   adapter that reads the agent's output.
-- **Signed releases** that list the digest of the default image. There has been no release, and
+- **Signed releases** that list the digest of the default image. There are release candidates only, and
   there is no image by digest (SPEC 18). Of what a base disk is built from, the engine is a
   pinned commit, the libkrun runner a pinned release with its checksum, and the guest image a
   pinned release whose build the engine names by the checksums of its files and checks

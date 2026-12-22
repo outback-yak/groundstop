@@ -59,7 +59,7 @@ Package `onboard` decides, from figures only:
 
 - Models may use 85% of the computer's memory, the daemon's rule when a model starts. What a
   model leaves of that is for sandboxes: about 0.4 GB each when idle, 1.6 GB with the browser
-  open, 2.6 GB at the most with the default setting (measured; README, "Memory").
+  open, 2.6 GB at the most with the default setting (measured; [REQUIREMENTS.md](REQUIREMENTS.md), "Memory").
 - A model is **usable** when it starts and leaves room for one sandbox at its most, and
   **comfortable** when it leaves room for two.
 - The order of preference: a model that is running; one whose files are here; one whose download
@@ -157,7 +157,7 @@ not. The steps of setup are made of the doctor's checks, so the two never disagr
 - **Sandboxes are not counted when a model starts.** The advice counts them; the daemon's check
   does not, so a second model can still be started into memory that sandboxes use.
 - **A public documentation site** is built but published nowhere: `site/`, an Astro Starlight
-  project that makes its reference pages from `README.md`, `docs/` and the help topics on every
+  project that makes its reference pages from `docs/` and the help topics on every
   build, so they cannot drift (`site/README.md`). It needs Node 22 to build. The Welcome page
   stays in the binary: it shows this computer's state, which a static site cannot.
 - **A checkout still builds the engine.** A release ships the binary and the engine, so the

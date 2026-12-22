@@ -194,7 +194,7 @@ that is not notarized, what the guide does, what lands on the disk and how to re
 
 For a release, `scripts/release.sh <tag>` does the same around the release's own tarball, once
 the release workflow has published it, and uploads `Groundstop-<tag>.dmg` to the release with its
-checksum ("Making a release" in the top README). The disk image is Groundstop's product for Macs.
+checksum ("Making a release" in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)). The disk image is Groundstop's product for Macs.
 
 ## Checking a build
 
@@ -244,9 +244,9 @@ GROUNDSTOP_STATE_DIR=/tmp/gs/s GROUNDSTOP_DATA_DIR=/tmp/gs/d macos/.build/debug/
 
 ## Not built, and open
 
-- **Applying and discarding changes were not exercised.** The fake driver cannot collect a change
-  set, and the real daemon's change sets were only read. The requests are the ones docs/API.md
-  gives.
+- **The last press of an apply or a discard was not exercised.** With a real change set (rc4), the
+  review sheet showed the diff and "Apply all" asked for confirmation; no automated click can answer
+  that alert. The requests are the ones docs/API.md gives, and the command line's apply was run.
 - **The microphone path was not exercised:** it needs a person to allow the microphone and to
   speak. The speech model was run on recordings.
 - **Starting the daemon from the guide was not exercised** on this Mac, whose daemon already
@@ -260,4 +260,5 @@ GROUNDSTOP_STATE_DIR=/tmp/gs/s GROUNDSTOP_DATA_DIR=/tmp/gs/d macos/.build/debug/
 - **Words from the project.** A second pass by the sandbox's own model could fix identifiers the
   speech model writes as ordinary words.
 - **A model check from the app.** `groundstop model check <id>` is offered as a line to copy.
-- **A release.** The app is not in the release tarball or in `release.yml` yet.
+- **Built by the release workflow.** The disk image is added to a release by hand, with
+  `scripts/release.sh`, because it needs the macOS 26 SDK.

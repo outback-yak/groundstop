@@ -15,7 +15,7 @@ const (
 	SharePercent = 85
 
 	// What one sandbox takes from the computer, measured with the gondolin
-	// driver (README, "Memory"): idle, with its browser open on a page, and
+	// driver (docs/REQUIREMENTS.md, "Memory"): idle, with its browser open on a page, and
 	// at the most with the default memory setting of 2G (2,448 MiB).
 	SandboxIdle    = 400_000_000
 	SandboxBrowser = 1_600_000_000

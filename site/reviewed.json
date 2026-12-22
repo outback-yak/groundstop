@@ -1,10 +1,10 @@
 {
 	"index": {
-		"README.md#Requirements": "0b9405ed770a20f9",
-		"README.md#Not built yet": "16ca8c30ca2a9c13"
+		"README.md#What you need": "4e4d2dec7900b0ba",
+		"README.md#Not built yet": "8993edbb6d231c29"
 	},
 	"start/first-sandbox": {
-		"README.md#Quick start": "8595527e7d0f8c56",
+		"README.md#Quick start": "9ea8bd32ca64d639",
 		"docs/ONBOARDING.md#The steps": "4ed91c360a1e7451",
 		"internal/onboard/report.go#FirstTask": "191de6d899715e9c"
 	},
@@ -31,11 +31,11 @@
 	"guides/base-disk": {
 		"internal/cli/topics.go#extendText": "3dbfdc749582eda9",
 		"internal/cli/cli.go#imageUsage": "0f8edae85ec77a33",
-		"README.md#Real sandboxes: the `gondolin` driver": "67a91c9c021a6a85"
+		"docs/INSTALL.md#Real sandboxes: the `gondolin` driver": "1c59bdbea27f488a"
 	},
 	"guides/troubleshooting": {
 		"docs/ONBOARDING.md#When something is broken": "c5fffa692ee56f06",
-		"README.md#Every day": "3a3063c07fc1a410",
+		"docs/COMMANDS.md#Every day": "2f1f8cb096dfb4d3",
 		"docs/SPEC.md#12. Command line": "955bde961c717fb8"
 	}
 }
