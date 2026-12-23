@@ -98,8 +98,9 @@ struct OverviewView: View {
                 .padding(.vertical, 8)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(sorted.prefix(300)) { sb in
-                        if sb.id != sorted.first?.id { Divider() }
+                    let rows = listed
+                    ForEach(rows) { sb in
+                        if sb.id != rows.first?.id { Divider() }
                         HStack(spacing: 10) {
                             SealGlyph(mode: sb.mode, state: sb.isRunning ? sb.state : (sb.state == "failed" ? "failed" : "stopped"), size: 15)
                             VStack(alignment: .leading, spacing: 1) {
@@ -122,7 +123,7 @@ struct OverviewView: View {
                             ContextRing(fraction: sb.usage?.contextFraction, size: 13)
                             Text(Fmt.compact(sb.usage?.output_tokens)).font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing)
                                 .help("Tokens written, as the agent reports")
-                            Text(Fmt.ago(sb.created)).font(.caption).foregroundStyle(.tertiary).monospacedDigit().frame(width: 26, alignment: .trailing)
+                            Text(Fmt.ago(sb.used)).font(.caption).foregroundStyle(.tertiary).monospacedDigit().frame(width: 26, alignment: .trailing)
                         }
                         .padding(.vertical, 7)
                         .contentShape(Rectangle())
@@ -130,25 +131,29 @@ struct OverviewView: View {
                         .contextMenu { SandboxMenu(sandbox: sb) }
                     }
                 }
+                if model.sandboxes.count > listed.count {
+                    HStack {
+                        Text("The other \(model.sandboxes.count - listed.count) are in the sidebar.").font(.caption).foregroundStyle(.tertiary)
+                        Spacer()
+                        Button("Clean Up…") { model.showCleanup = true }.controlSize(.small)
+                            .help("Remove several sandboxes you no longer use")
+                    }
+                    .padding(.top, 4)
+                }
             }
         }
     }
 
-    /// Those that need the user first, then by what they are doing, then newest.
-    private var sorted: [Sandbox] {
+    /// Every sandbox that runs, those that need the user first, and the latest
+    /// used after them up to eight. The sidebar has them all.
+    private var listed: [Sandbox] {
         func rank(_ sb: Sandbox) -> Int {
-            if sb.needsYou { return 0 }
-            guard sb.isRunning else { return sb.state == "failed" ? 4 : 5 }
-            switch sb.state {
-            case "waiting": return 1
-            case "working", "starting": return 2
-            default: return 3
-            }
+            sb.needsYou ? 0 : sb.state == "working" || sb.state == "starting" ? 1 : 2
         }
-        return model.sandboxes.sorted {
-            let a = rank($0), b = rank($1)
-            return a != b ? a < b : ($0.created ?? "") > ($1.created ?? "")
-        }
+        let all = SandboxDays.latestFirst(model.sandboxes)
+        let running = all.filter(\.isRunning).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        return running + all.filter { !$0.isRunning }.prefix(max(0, 8 - running.count))
     }
 
     private var activity: some View {
@@ -463,12 +468,9 @@ private struct ComputerCard: View {
     var body: some View {
         let h = model.overview?.host
         let snap = model.memory
-        let total = Double(h?.memory_bytes ?? Int(snap.system.total))
-        // In use: all but what the system says a program could have now. Files it
-        // keeps in memory and gives up when asked are not "in use".
-        let available = h?.memory_available_bytes.map(Double.init) ?? Double(snap.system.free + snap.system.cached)
-        let used = total > 0 ? max(0, 1 - available / total) : 0
-        let disk = Double(h?.disk_total_bytes ?? 0), free = Double(h?.disk_free_bytes ?? 0)
+        let use = model.memoryUse
+        let used = use.total > 0 ? use.used / use.total : 0
+        let (free, disk) = model.diskSpace
         let diskUsed = disk > 0 ? 1 - free / disk : 0
         Card("This Mac", aside: "live") {
             Chip("pressure " + snap.system.pressureWords, tone: snap.system.pressure >= 4 ? .crit : snap.system.pressure >= 2 ? .warn : .good)
@@ -477,7 +479,7 @@ private struct ComputerCard: View {
                 Spacer(minLength: 0)
                 RingGauge(
                     fraction: used, tone: used > 0.92 ? Theme.crit : used > 0.8 ? Theme.warn : Theme.ion,
-                    center: Fmt.percent(used), caption: "memory in use\n\(Fmt.mem(total - available)) of \(Fmt.mem(total))")
+                    center: Fmt.percent(used), caption: "memory in use\n\(Fmt.mem(use.used)) of \(Fmt.mem(use.total))")
                 Spacer(minLength: 12)
                 RingGauge(
                     fraction: diskUsed, tone: diskUsed > 0.92 ? Theme.crit : diskUsed > 0.8 ? Theme.warn : Theme.sealed,
@@ -493,7 +495,7 @@ private struct ComputerCard: View {
                 }
                 GridRow {
                     holder("Groundstop", snap.total(.groundstop), Theme.sun)
-                    holder("Everything else", snap.other, Color.secondary.opacity(0.5))
+                    holder("Everything else", UInt64(use.other), Color.secondary.opacity(0.5))
                 }
             }
             HStack {

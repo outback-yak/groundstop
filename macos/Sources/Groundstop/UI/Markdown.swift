@@ -237,19 +237,14 @@ private struct BlockView: View {
             }
         case .table(let header, let rows):
             ScrollView(.horizontal) {
-                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    GridRow {
-                        ForEach(Array(header.prefix(40).enumerated()), id: \.offset) { _, cell in
-                            Text(MarkdownParser.inline(cell)).fontWeight(.semibold).frame(maxWidth: 380, alignment: .leading)
-                        }
+                let columns = max(1, min(40, header.count))
+                TableLayout(columns: columns) {
+                    Rectangle().fill(Color.primary.opacity(0.15))
+                    ForEach(0..<columns, id: \.self) { c in
+                        Text(MarkdownParser.inline(header[safe: c])).fontWeight(.semibold)
                     }
-                    Divider().gridCellUnsizedAxes(.horizontal)
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            ForEach(Array(row.prefix(40).enumerated()), id: \.offset) { _, cell in
-                                Text(MarkdownParser.inline(cell)).textSelection(.enabled).frame(maxWidth: 380, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    ForEach(0..<(rows.count * columns), id: \.self) { i in
+                        Text(MarkdownParser.inline(rows[i / columns][safe: i % columns])).textSelection(.enabled)
                     }
                 }
                 .font(.callout)
@@ -258,6 +253,68 @@ private struct BlockView: View {
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .rule:
             Divider().padding(.vertical, 4)
+        }
+    }
+}
+
+private extension Array where Element == String {
+    /// A row can have fewer cells than the header.
+    subscript(safe i: Int) -> String { indices.contains(i) ? self[i] : "" }
+}
+
+/// A table: first the line under the header, then the cells row by row. Each
+/// column is as wide as its widest cell up to a limit, and each row as high as
+/// its highest cell once wrapped to that width. (SwiftUI's Grid measures a cell
+/// before it wraps, and rows of long cells were drawn over each other.)
+struct TableLayout: Layout {
+    var columns: Int
+    var maxColumn: CGFloat = 380
+    var gap = CGSize(width: 16, height: 6)
+
+    struct Cache {
+        var widths: [CGFloat] = []
+        var heights: [CGFloat] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    private func measure(_ subviews: Subviews) -> Cache {
+        let cells = subviews.dropFirst()
+        var c = Cache(widths: Array(repeating: 0, count: columns), heights: Array(repeating: 0, count: (cells.count + columns - 1) / columns))
+        for (i, cell) in cells.enumerated() {
+            c.widths[i % columns] = max(c.widths[i % columns], min(maxColumn, cell.sizeThatFits(.unspecified).width.rounded(.up)))
+        }
+        for (i, cell) in cells.enumerated() {
+            let size = cell.sizeThatFits(ProposedViewSize(width: c.widths[i % columns], height: nil))
+            c.heights[i / columns] = max(c.heights[i / columns], size.height.rounded(.up))
+        }
+        return c
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        CGSize(
+            width: cache.widths.reduce(0, +) + gap.width * CGFloat(max(0, columns - 1)),
+            // The line under the header takes a gap of its own.
+            height: cache.heights.reduce(0, +) + gap.height * CGFloat(cache.heights.count))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        var y = bounds.minY
+        for (r, height) in cache.heights.enumerated() {
+            var x = bounds.minX
+            for (c, width) in cache.widths.enumerated() {
+                let i = 1 + r * columns + c
+                if i < subviews.count {
+                    subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: height))
+                }
+                x += width + gap.width
+            }
+            y += height + gap.height
+            if r == 0 {
+                subviews.first?.place(at: CGPoint(x: bounds.minX, y: y - 1), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: 1))
+                y += gap.height
+            }
         }
     }
 }

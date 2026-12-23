@@ -46,7 +46,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func setBadge(_ count: Int) {
-        NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+        // The checks run without an application.
+        NSApp?.dockTile.badgeLabel = count > 0 ? String(count) : nil
     }
 
     nonisolated func userNotificationCenter(

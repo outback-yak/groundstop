@@ -43,8 +43,7 @@ struct StorageView: View {
 
     private var picture: some View {
         let r = model.disk
-        let total = Double(r?.diskTotal ?? Int64(model.overview?.host?.disk_total_bytes ?? 0))
-        let free = Double(r?.diskFree ?? Int64(model.overview?.host?.disk_free_bytes ?? 0))
+        let (free, total) = model.diskSpace
         let ours = Double(r?.total ?? 0)
         var parts: [StackedBar.Part] = (r?.categories ?? []).map {
             .init(name: $0.title, value: Double($0.bytes), color: colors[$0.id] ?? .secondary)
@@ -147,6 +146,12 @@ private struct CategoryCard: View {
                 Text(category.title).font(.headline)
                 Text(Fmt.bytes(category.bytes)).font(.headline).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
+                if category.id == "sandboxes" {
+                    Button("Clean Up…") { model.showCleanup = true }
+                        .controlSize(.small)
+                        .disabled(!model.sandboxes.contains { !$0.isRunning })
+                        .help("Remove several sandboxes you no longer use")
+                }
                 PathLine(path: category.path)
             }
             Text(category.about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
