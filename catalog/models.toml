@@ -31,12 +31,12 @@ added = "2026-12-16"
 builtin = "qwen4s"
 
 [model.check]
-date = "2026-12-18"
+date = "2026-12-23"
 on = "M2 Max, 96 GB"
-runtime = "splash-m1 1.8.1-m1"
-decode_tok_s = 74
-prefill_tok_s = 981
-result = "Passed groundstop model check: tool calls, a thinking budget, an image in a tool result."
+runtime = "splash-m1 1.9.1-m1"
+decode_tok_s = 88
+prefill_tok_s = 1268
+result = "Tool calls, a thinking budget and an image in a tool result all work. The speeds are with a prompt of about 39,000 tokens."
 
 [[model]]
 id = "qwen4"
