@@ -222,15 +222,28 @@ func Run(ctx context.Context, opt Options) *recipe.Measured {
 		add(recipe.CheckResult{Name: "tool call", Detail: fmt.Sprintf("no tool call; it said %q (finish %s)", clip(r.Content), r.Finish)})
 	default:
 		add(recipe.CheckResult{Name: "tool call", Passed: true, Detail: callName(r.Calls[0])})
-		id, _ := r.Calls[0]["id"].(string)
-		msgs = append(msgs, map[string]any{"role": "assistant", "content": r.Content, "tool_calls": r.Calls},
-			map[string]any{"role": "tool", "tool_call_id": id, "content": `{"x": 41}`})
+		// A model may ask for both files in one turn. Every call gets its
+		// answer, as an agent gives it: one left open confuses the next turn.
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": r.Content, "tool_calls": r.Calls})
+		both := map[string]bool{}
+		for _, call := range r.Calls {
+			id, _ := call["id"].(string)
+			content := `{"x": 41}`
+			if strings.Contains(callArgs(call), "b.json") {
+				content = `{"x": 17}`
+			}
+			both[content] = true
+			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": id, "content": content})
+		}
 		r2, err := c.post(ctx, c.body(msgs, c.thinks(), "low", 2048, map[string]any{"tools": tools}))
 		switch {
 		case err != nil:
 			add(recipe.CheckResult{Name: "second tool call", Detail: err.Error()})
 		case len(r2.Calls) > 0:
 			add(recipe.CheckResult{Name: "second tool call", Passed: true, Detail: callName(r2.Calls[0])})
+		case len(both) == 2:
+			ok := strings.Contains(r2.Content, "41") && strings.Contains(r2.Content, "17")
+			add(recipe.CheckResult{Name: "second tool call", Passed: ok, Detail: fmt.Sprintf("asked for both files at once, then said %q", clip(r2.Content))})
 		default:
 			add(recipe.CheckResult{Name: "second tool call", Detail: fmt.Sprintf("no second call; it said %q", clip(r2.Content))})
 		}
@@ -303,8 +316,13 @@ func Run(ctx context.Context, opt Options) *recipe.Measured {
 func callName(call map[string]any) string {
 	f, _ := call["function"].(map[string]any)
 	name, _ := f["name"].(string)
+	return name + " " + clip(callArgs(call))
+}
+
+func callArgs(call map[string]any) string {
+	f, _ := call["function"].(map[string]any)
 	args, _ := f["arguments"].(string)
-	return name + " " + clip(args)
+	return args
 }
 
 func clip(s string) string {
