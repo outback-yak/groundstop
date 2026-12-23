@@ -121,7 +121,11 @@ type Sandbox struct {
 	NetworkMode    string `json:"network_mode"`
 	PendingChanges int    `json:"pending_changes"`
 	Created        string `json:"created"`
-	LastSeq        uint64 `json:"last_seq"`
+	// LastUsed is the time of the latest message, tool call or turn, or
+	// Created while there was none. Starting, stopping and renaming a
+	// sandbox do not change it.
+	LastUsed string `json:"last_used,omitempty"`
+	LastSeq  uint64 `json:"last_seq"`
 	// Warnings are host-made notes the user should see, such as the absence
 	// of isolation.
 	Warnings []string `json:"warnings,omitempty"`

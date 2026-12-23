@@ -22,6 +22,8 @@ struct RootView: View {
                 .tint(Theme.ion)
         }
         .sheet(isPresented: $model.showShortcuts) { ShortcutsSheet() }
+        .sheet(isPresented: $model.showCleanup) { CleanupView().environment(model) }
+        .sheet(item: $model.renameRequest) { RenameSheet(sandbox: $0).environment(model) }
         .sheet(isPresented: $model.showPalette) { PaletteView().environment(model) }
         .alert(
             model.confirmRequest?.title ?? "", isPresented: Binding(
@@ -70,11 +72,16 @@ struct RootView: View {
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    @Environment(Prefs.self) private var prefs
     /// Drawn without the sidebar's glass, for a picture of it (Snapshot).
     var plain = false
+    /// Changed at midnight, when what was today's becomes yesterday's.
+    @State private var today = Date()
 
     var body: some View {
         @Bindable var model = model
+        let words = model.filter.trimmingCharacters(in: .whitespaces)
+        let shown = words.isEmpty ? model.sandboxes : model.sandboxes.filter { SandboxDays.matches($0, words) }
         List(selection: Binding<Route?>(get: { model.route }, set: { if let r = $0 { model.route = r } })) {
             Section {
                 Label("Overview", systemImage: "square.grid.2x2").tag(Route.overview)
@@ -83,32 +90,35 @@ struct Sidebar: View {
                 SidebarStorageRow().tag(Route.storage)
                 Label("New sandbox", systemImage: "plus.circle").tag(Route.newSandbox)
             }
-            ForEach(SandboxGroup.allCases) { group in
-                let rows = model.sandboxes.filter { $0.group == group }.sorted { ($0.created ?? "") > ($1.created ?? "") }
-                if !rows.isEmpty {
-                    Section {
-                        ForEach(rows.prefix(200)) { sb in
-                            SandboxRow(sandbox: sb, unread: model.unread.contains(sb.id))
-                                .tag(Route.sandbox(sb.id))
-                                .contextMenu { SandboxMenu(sandbox: sb) }
-                        }
-                    } header: {
-                        HStack {
-                            Text(group.title)
-                            Spacer()
-                            Text("\(rows.count)").foregroundStyle(.tertiary).monospacedDigit()
-                        }
+            ForEach(SandboxDays.grouped(shown, now: max(today, Date())), id: \.days) { days, rows in
+                // A filter looks everywhere, closed headings too.
+                let closed = words.isEmpty && prefs.closedDays.contains(days.rawValue)
+                Section {
+                    // A closed heading still shows the sandbox that is open, so
+                    // that the selection is never out of sight.
+                    ForEach(closed ? rows.filter { model.route == .sandbox($0.id) } : rows) { sb in
+                        SandboxRow(sandbox: sb, unread: model.unread.contains(sb.id))
+                            .tag(Route.sandbox(sb.id))
+                            .contextMenu { SandboxMenu(sandbox: sb) }
+                    }
+                } header: {
+                    DaysHeader(title: days.title, count: rows.count, closed: closed, cleanUp: days == .older ? { model.showCleanup = true } : nil) {
+                        withAnimation(.easeOut(duration: 0.18)) { prefs.toggleDays(days) }
                     }
                 }
             }
             if model.online && model.sandboxes.isEmpty {
-                Text("Sandboxes you start appear here, grouped by what their agents need from you.")
+                Text("Sandboxes you start appear here, the last used first.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
+            } else if shown.isEmpty, !words.isEmpty {
+                Text("No sandbox matches “\(words)”.").font(.callout).foregroundStyle(.secondary).padding(.vertical, 6)
             }
         }
+        .searchable(text: $model.filter, placement: .sidebar, prompt: "Filter sandboxes")
         .modifier(SidebarStyle(plain: plain))
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in today = Date() }
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarDock() }
         .toolbar {
             ToolbarItem {
@@ -120,6 +130,44 @@ struct Sidebar: View {
                 .help("New sandbox (⌘N)")
             }
         }
+    }
+}
+
+/// A heading over the sandboxes of some days. All of it opens and closes them.
+private struct DaysHeader: View {
+    var title: String
+    var count: Int
+    var closed: Bool
+    /// Offers to remove unused sandboxes, on the heading that has them.
+    var cleanUp: (() -> Void)?
+    var toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: toggle) {
+                HStack(spacing: 5) {
+                    Text(title)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(closed ? 0 : 90))
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .help(closed ? "Show these sandboxes" : "Hide these sandboxes")
+            .accessibilityLabel("\(title), \(Fmt.plural(count, "sandbox", "sandboxes"))")
+            .accessibilityValue(closed ? "closed" : "open")
+            if let cleanUp {
+                Button("Clean up", action: cleanUp)
+                    .font(.caption)
+                    .foregroundStyle(Theme.ion)
+                    .help("Remove several sandboxes you no longer use")
+            }
+            Text("\(count)").foregroundStyle(.tertiary).monospacedDigit()
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 12)
     }
 }
 
@@ -191,8 +239,8 @@ private struct SidebarMemoryRow: View {
 
     var body: some View {
         let sys = model.memory.system
-        let total = Double(sys.total)
-        let used = total - Double(sys.free)
+        let use = model.memoryUse
+        let total = use.total, used = use.used
         let fraction = total > 0 ? used / total : nil
         let tone: Tone = sys.pressure >= 4 ? .crit : sys.pressure >= 2 ? .warn : .accent
         SidebarGaugeRow(
@@ -209,9 +257,7 @@ private struct SidebarStorageRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let host = model.overview?.host
-        let free = Double(host?.disk_free_bytes ?? Int(model.disk?.diskFree ?? 0))
-        let total = Double(host?.disk_total_bytes ?? Int(model.disk?.diskTotal ?? 0))
+        let (free, total) = model.diskSpace
         let fraction = total > 0 ? (total - free) / total : nil
         let tone: Tone = total > 0 && free < 20e9 ? .crit : total > 0 && free < 60e9 ? .warn : .accent
         SidebarGaugeRow(
@@ -236,38 +282,72 @@ private struct SidebarStyle: ViewModifier {
 }
 
 struct SandboxRow: View {
+    @Environment(AppModel.self) private var model
     var sandbox: Sandbox
     var unread: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             SealGlyph(mode: sandbox.mode, state: sandbox.isRunning ? sandbox.state : (sandbox.state == "failed" ? "failed" : "stopped"), size: 15)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(sandbox.name).lineLimit(1).fontWeight(unread ? .semibold : .regular)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(sandbox.name)
+                        .lineLimit(1)
+                        .fontWeight(unread ? .semibold : .regular)
+                        .foregroundStyle(sandbox.isRunning || unread ? .primary : .secondary)
                     if sandbox.onHost { HostMark(size: 10) }
+                    if unread { Circle().fill(Theme.ion).frame(width: 6, height: 6).accessibilityLabel("New activity") }
                 }
-                Text(verbatim: sandbox.doing ?? sandbox.projectName)
-                    .font(.caption)
-                    .foregroundStyle(sandbox.state == "failed" ? AnyShapeStyle(Theme.crit) : AnyShapeStyle(.secondary))
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    StateDot(sandbox: sandbox)
+                    Text(verbatim: line).lineLimit(1)
+                }
+                .font(.caption)
+                .foregroundStyle(tone)
             }
             Spacer(minLength: 4)
-            if unread { Circle().fill(Theme.ion).frame(width: 7, height: 7) }
-            Text(meta)
-                .font(.caption)
-                .foregroundStyle(sandbox.needsYou ? AnyShapeStyle(Theme.warn) : AnyShapeStyle(.tertiary))
-                .monospacedDigit()
+            // Read again each minute: a list that does not change still ages.
+            TimelineView(.everyMinute) { now in
+                Text(Fmt.ago(sandbox.used, now: now.date)).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+            }
         }
         .padding(.vertical, 2)
-        .help("\(sandbox.name)\(sandbox.onHost ? "\n" + HostWords.mark : "")\n\(sandbox.stateText)\n\(sandbox.project ?? "")\nStarted \(Fmt.dateTime(sandbox.created))")
+        .help("\(sandbox.name)\(sandbox.onHost ? "\n" + HostWords.mark : "")\n\(sandbox.stateText)\n\(sandbox.project ?? "")\nLast used \(Fmt.dateTime(sandbox.used))\nStarted \(Fmt.dateTime(sandbox.created))")
     }
 
-    private var meta: String {
-        if sandbox.needsYou { return sandbox.asks.isEmpty ? "waiting" : "asks" }
-        if sandbox.state == "starting" { return "starting" }
-        if sandbox.state == "failed" { return "failed" }
-        return Fmt.ago(sandbox.created)
+    /// Its state in a word, then what it is at, or the folder it works in. A
+    /// folder Groundstop made for it only repeats its name, and is left out.
+    private var line: String {
+        let more = sandbox.doing ?? (model.isScratch(sandbox) ? "" : sandbox.projectName)
+        // A question says "asks: …" itself.
+        if sandbox.needsYou, !sandbox.asks.isEmpty, !more.isEmpty { return more.prefix(1).uppercased() + more.dropFirst() }
+        return more.isEmpty ? sandbox.stateWord : sandbox.stateWord + " · " + more
+    }
+
+    private var tone: AnyShapeStyle {
+        if sandbox.needsYou { return AnyShapeStyle(Theme.warn) }
+        if sandbox.state == "failed" { return AnyShapeStyle(Theme.crit) }
+        return AnyShapeStyle(sandbox.isRunning ? .secondary : .tertiary)
+    }
+}
+
+/// Runs or has ended: filled while it runs (amber when it waits for the user),
+/// red when it failed, an empty ring once it has ended.
+struct StateDot: View {
+    var sandbox: Sandbox
+
+    var body: some View {
+        Group {
+            if sandbox.state == "failed" {
+                Circle().fill(Theme.crit)
+            } else if sandbox.isRunning {
+                Circle().fill(sandbox.needsYou ? Theme.warn : Theme.good)
+            } else {
+                Circle().strokeBorder(Color.secondary.opacity(0.7), lineWidth: 1)
+            }
+        }
+        .frame(width: 6, height: 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -286,6 +366,7 @@ struct SandboxMenu: View {
             Button("Start the Sandbox") { Task { await model.startSandbox(sandbox) } }
         }
         Divider()
+        Button("Rename…") { model.renameRequest = sandbox }
         Button("Copy the Sandbox ID") { Clipboard.copy(sandbox.id) }
         if let p = sandbox.project {
             Button("Show the Project Folder in Finder") { Finder.reveal(p) }
@@ -505,10 +586,12 @@ struct PaletteView: View {
             Entry(id: "models", title: "Models", hint: "⌘2", icon: "cpu") { model.route = .models },
             Entry(id: "memory", title: "Memory", hint: "⌘3", icon: "memorychip") { model.route = .resources },
             Entry(id: "storage", title: "Storage", hint: "⌘4", icon: "internaldrive") { model.route = .storage },
+            Entry(id: "cleanup", title: "Clean up sandboxes", hint: "", icon: "trash") { model.showCleanup = true },
             Entry(id: "guide", title: "Setup guide", hint: "", icon: "map") { model.showGuide = true },
             Entry(id: "web", title: "Open the web app", hint: "", icon: "safari") { Task { await model.openWebApp() } },
         ]
         if case .sandbox(let id) = model.route, let sb = model.sandbox(id) {
+            out.append(Entry(id: "rename", title: "Rename this sandbox", hint: "", icon: "pencil") { model.renameRequest = sb })
             if sb.state == "working" {
                 out.append(Entry(id: "abort", title: "Stop the turn", hint: "⌘.", icon: "stop.circle") { Task { await model.abort(sb) } })
             }
@@ -528,8 +611,8 @@ struct PaletteView: View {
                 out.append(Entry(id: "start", title: "Start the sandbox", hint: "", icon: "power") { Task { await model.startSandbox(sb) } })
             }
         }
-        for sb in model.sandboxes.sorted(by: { ($0.created ?? "") > ($1.created ?? "") }) {
-            out.append(Entry(id: "sb-" + sb.id, title: sb.name, hint: sb.group.title + " · " + sb.projectName, icon: Words.net(sb.mode).icon) {
+        for sb in SandboxDays.latestFirst(model.sandboxes) {
+            out.append(Entry(id: "sb-" + sb.id, title: sb.name, hint: sb.stateWord + (model.isScratch(sb) ? "" : " · " + sb.projectName), icon: Words.net(sb.mode).icon) {
                 model.route = .sandbox(sb.id)
             })
         }

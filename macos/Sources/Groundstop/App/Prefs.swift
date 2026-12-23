@@ -31,6 +31,8 @@ final class Prefs {
 
     var inspectorOpen: Bool { didSet { d.set(inspectorOpen, forKey: "inspector") } }
     var inspectorTab: String { didSet { d.set(inspectorTab, forKey: "inspectorTab") } }
+    /// The sidebar's headings that are closed (SandboxDays): Older, until opened.
+    var closedDays: [String] { didSet { d.set(closedDays, forKey: "closedDays") } }
     var thinkingExpanded: Bool { didSet { d.set(thinkingExpanded, forKey: "thinkOpen") } }
 
     // Dictation
@@ -71,7 +73,7 @@ final class Prefs {
             "inspectorTab": "seal", "dictationLanguage": "en", "dictationMode": "clean", "dictationIdle": 10,
             "dictationHold": true, "appearance": "system", "accent": "indigo", "textSize": "medium",
             "sendKey": "return", "keepAwake": true, "notifyFinish": true, "notifyAsk": true, "notifyFail": true,
-            "notifySound": true,
+            "notifySound": true, "closedDays": [SandboxDays.older.rawValue],
         ])
         stateDirOverride = d.string(forKey: "stateDir")
         cliOverride = d.string(forKey: "cliPath")
@@ -84,6 +86,7 @@ final class Prefs {
         recentFolders = d.stringArray(forKey: "folders") ?? []
         inspectorOpen = d.bool(forKey: "inspector")
         inspectorTab = d.string(forKey: "inspectorTab") ?? "seal"
+        closedDays = d.stringArray(forKey: "closedDays") ?? []
         thinkingExpanded = d.bool(forKey: "thinkOpen")
         dictationEnabled = d.bool(forKey: "dictation")
         dictationLanguage = d.string(forKey: "dictationLanguage") ?? "en"
@@ -100,6 +103,14 @@ final class Prefs {
         notifyAsk = d.bool(forKey: "notifyAsk")
         notifyFail = d.bool(forKey: "notifyFail")
         notifySound = d.bool(forKey: "notifySound")
+    }
+
+    func toggleDays(_ days: SandboxDays) {
+        if closedDays.contains(days.rawValue) {
+            closedDays.removeAll { $0 == days.rawValue }
+        } else {
+            closedDays.append(days.rawValue)
+        }
     }
 
     func rememberFolder(_ path: String) {

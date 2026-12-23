@@ -104,6 +104,7 @@ struct Sandbox: Codable, Hashable, Identifiable {
     var pending_changes: Int?
     var created: String?
     var last_seq: Int?
+    var last_used: String?
     var warnings: [String]?
     var thinking: String?
     var approval_mode: String?
@@ -120,6 +121,9 @@ struct Sandbox: Codable, Hashable, Identifiable {
     var spec: JSONValue?
 
     var isRunning: Bool { machine == "running" }
+    /// The latest message, tool call or turn. A daemon older than the field
+    /// knows only when it was started.
+    var used: String? { last_used ?? created }
     /// An agent on this computer is never sealed, whatever its status says: a
     /// daemon has been seen to store a seal for a stopped one.
     var mode: String { onHost ? "unrestricted" : (network?.mode ?? network_mode ?? "sealed") }
@@ -130,12 +134,24 @@ struct Sandbox: Codable, Hashable, Identifiable {
     var pending: Int { changes?.pending ?? pending_changes ?? 0 }
     var projectName: String { project.map { ($0 as NSString).lastPathComponent } ?? "" }
 
-    /// The sidebar's groups, in the web app's order.
+    /// What it is at, in the web app's groups.
     var group: SandboxGroup {
         if needsYou { return .needsYou }
         if isRunning && (state == "working" || state == "starting") { return .working }
         if isRunning { return .idle }
         return .ended
+    }
+
+    /// The state in a word, for a list.
+    var stateWord: String {
+        if state == "failed" { return "Failed" }
+        if !isRunning { return "Ended" }
+        if needsYou { return "Waiting for you" }
+        switch state {
+        case "working": return "Working"
+        case "starting": return "Starting"
+        default: return "Idle"
+        }
     }
 
     /// What the sandbox is doing, in a line: its question, its error, or what

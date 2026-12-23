@@ -96,6 +96,10 @@ type Daemon struct {
 	// models starts and stops the model servers of local providers.
 	models *modelrunner.Runner
 
+	// lastUses keeps what was read from the event logs of sandboxes whose
+	// record does not say when they were last used (inspect.go).
+	lastUses lastUses
+
 	// webMu makes starting the web app one at a time, and codes are
 	// the sign-in codes not yet spent (SPEC 13.1).
 	webMu sync.Mutex

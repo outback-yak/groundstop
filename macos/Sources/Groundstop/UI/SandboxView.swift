@@ -8,7 +8,6 @@ struct SandboxView: View {
     var id: String
 
     @State private var session: SandboxSession?
-    @State private var renaming = false
     @State private var reviewing = false
     @State private var query = ""
     @State private var searching = false
@@ -37,7 +36,6 @@ struct SandboxView: View {
                     .navigationTitle(sb.name)
                     .navigationSubtitle(subtitle(sb))
                     .toolbar { toolbar(sb, session) }
-                    .sheet(isPresented: $renaming) { RenameSheet(sandbox: sb) }
                     .sheet(isPresented: $reviewing) {
                         ReviewSheet(sandbox: sb, session: session).environment(model)
                     }
@@ -163,7 +161,7 @@ struct SandboxView: View {
                     Button("Collect Changes Now") { Task { await model.collect(sb) } }.disabled(!sb.isRunning)
                 }
                 Button("Copy the Sandbox ID") { Clipboard.copy(sb.id) }
-                Button("Rename…") { renaming = true }
+                Button("Rename…") { model.renameRequest = sb }
                 Button("Open in the Web App") { Task { await model.openWebApp(sandbox: sb.id) } }
                 Divider()
                 if sb.isRunning {

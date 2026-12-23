@@ -185,19 +185,19 @@ struct MenuBarView: View {
 
     private var memorySection: some View {
         let snap = model.memory
-        let total = Double(snap.system.total)
+        let use = model.memoryUse
         return VStack(alignment: .leading, spacing: 5) {
             SectionTitle("Memory", aside: "pressure " + snap.system.pressureWords)
             StackedBar(parts: [
                 .init(name: "Models", value: Double(snap.total(.model)), color: Theme.ion),
                 .init(name: "Sandboxes", value: Double(snap.total(.sandbox)), color: Theme.sealed),
                 .init(name: "Groundstop itself", value: Double(snap.total(.groundstop)), color: Theme.sun),
-                .init(name: "Everything else", value: Double(snap.other), color: Color.secondary.opacity(0.45)),
-            ], total: max(total, 1), height: 10, format: { Fmt.mem($0) })
+                .init(name: "Everything else", value: use.other, color: Color.secondary.opacity(0.45)),
+            ], total: max(use.total, 1), height: 10, format: { Fmt.mem($0) })
             HStack(spacing: 10) {
                 legend(Theme.ion, "models " + Fmt.mem(Double(snap.total(.model))))
                 legend(Theme.sealed, "sandboxes " + Fmt.mem(Double(snap.total(.sandbox))))
-                legend(Color.primary.opacity(0.15), "free " + Fmt.mem(Double(snap.system.free)))
+                legend(Color.primary.opacity(0.15), "available " + Fmt.mem(use.free + use.reclaimable))
                 Spacer()
                 Button("Details") { open(.resources) }.buttonStyle(.link).font(.caption)
             }

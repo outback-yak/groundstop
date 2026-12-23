@@ -110,9 +110,13 @@ struct AppCommands: Commands {
             } else {
                 Button("Start the Sandbox") { if let sb { Task { await model.startSandbox(sb) } } }.disabled(sb == nil)
             }
+            Button("Rename…") { model.renameRequest = sb }.disabled(sb == nil)
             Button("Open in the Web App") { if let sb { Task { await model.openWebApp(sandbox: sb.id) } } }.disabled(sb == nil)
             Button("Remove…") { if let sb { Task { await model.removeSandbox(sb) } } }
                 .disabled(sb == nil || (sb?.isRunning ?? false))
+            Divider()
+            Button("Clean Up Sandboxes…") { model.showCleanup = true }
+                .disabled(!model.sandboxes.contains { !$0.isRunning })
         }
         CommandGroup(replacing: .help) {
             Button("Setup Guide") { model.showGuide = true }
@@ -128,9 +132,7 @@ struct AppCommands: Commands {
 
     /// Moves through the sandboxes in the sidebar's order.
     private func step(_ by: Int) {
-        let ordered = SandboxGroup.allCases.flatMap { g in
-            model.sandboxes.filter { $0.group == g }.sorted { ($0.created ?? "") > ($1.created ?? "") }
-        }
+        let ordered = SandboxDays.grouped(model.sandboxes).flatMap(\.rows)
         guard !ordered.isEmpty else { return }
         var index = by > 0 ? -1 : ordered.count
         if case .sandbox(let id) = model.route, let i = ordered.firstIndex(where: { $0.id == id }) { index = i }

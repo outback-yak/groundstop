@@ -26,14 +26,16 @@ struct ResourcesView: View {
     }
 
     private func picture(_ snap: MemorySnapshot, _ total: Double) -> some View {
+        let use = model.memoryUse
         let parts: [StackedBar.Part] = [
             .init(name: "Models", value: Double(snap.total(.model)), color: Theme.ion),
             .init(name: "Sandboxes", value: Double(snap.total(.sandbox)), color: Theme.sealed),
             .init(name: "Groundstop itself", value: Double(snap.total(.groundstop)), color: Theme.sun),
-            .init(name: "Everything else", value: Double(snap.other), color: Color.secondary.opacity(0.45)),
-            .init(name: "Free", value: Double(snap.system.free), color: Color.primary.opacity(0.08)),
+            .init(name: "Everything else", value: use.other, color: Color.secondary.opacity(0.45)),
+            .init(name: "Files macOS can drop", value: use.reclaimable, color: Color.secondary.opacity(0.2)),
+            .init(name: "Free", value: use.free, color: Color.primary.opacity(0.08)),
         ]
-        return Card("This Mac", aside: Fmt.mem(total) + " of memory") {
+        return Card("This Mac", aside: "\(Fmt.mem(use.used)) of \(Fmt.mem(total)) in use") {
             Chip("pressure: " + snap.system.pressureWords, tone: snap.system.pressure >= 4 ? .crit : snap.system.pressure >= 2 ? .warn : .good)
         } content: {
             StackedBar(parts: parts, total: total, height: 22, format: { Fmt.mem($0) })

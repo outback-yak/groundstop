@@ -68,6 +68,12 @@ final class AppModel {
     var settingsRequest = 0
     var showShortcuts = false
     var showPalette = false
+    /// What is typed in the sidebar's filter.
+    var filter = ""
+    /// Removing several ended sandboxes at once.
+    var showCleanup = false
+    /// The sandbox being given another name.
+    var renameRequest: Sandbox?
 
     // What the daemon said.
     private(set) var online = false
@@ -340,6 +346,29 @@ final class AppModel {
             ?? p.first { $0.installed == true } ?? p.first
     }
 
+    /// Whether a sandbox works in a folder Groundstop made for it.
+    func isScratch(_ sb: Sandbox) -> Bool { sb.project?.hasPrefix(stateDir + "/scratch/") ?? true }
+
+    /// The Mac's memory in one set of figures, for every place that shows it.
+    /// "In use" is all but what a program could have now: files the system keeps
+    /// in memory and gives up when asked are not in use, as the daemon counts too.
+    var memoryUse: (total: Double, used: Double, reclaimable: Double, free: Double, other: Double) {
+        let sys = memory.system
+        let total = Double(sys.total), free = Double(sys.free)
+        let available = overview?.host?.memory_available_bytes.map(Double.init) ?? Double(sys.free + sys.cached)
+        // A model's mapped weights can be both a file the system may drop and
+        // memory the model holds: they are the model's here.
+        let reclaimable = min(max(0, available - free), Double(memory.other))
+        return (total, max(0, total - available), reclaimable, free, Double(memory.other) - reclaimable)
+    }
+
+    /// The disk's free space and size, as the daemon counts them: it is what a
+    /// download is held against.
+    var diskSpace: (free: Double, total: Double) {
+        let host = overview?.host
+        return (Double(host?.disk_free_bytes ?? Int(disk?.diskFree ?? 0)), Double(host?.disk_total_bytes ?? Int(disk?.diskTotal ?? 0)))
+    }
+
     var needsYou: [Sandbox] { sandboxes.filter(\.needsYou) }
     var canStartSandboxes: Bool { !(version?.driver ?? "x").isEmpty }
     /// Agents on this computer: the setting and whether this Mac can run one.
@@ -468,13 +497,44 @@ final class AppModel {
         let ok = await act("sb-" + sb.id) { try await client.remove(sb.id) }
         if ok {
             toast("Sandbox removed")
-            Prefs.shared.setDraft(sb.id, "")
-            sessions[sb.id]?.close()
-            sessions[sb.id] = nil
-            sessionOrder.removeAll { $0 == sb.id }
-            if route == .sandbox(sb.id) { route = .overview }
+            forget(sb.id)
         }
         await refresh()
+    }
+
+    /// Removes ended sandboxes, already asked about, one after another. One that
+    /// was started again meanwhile is left: the daemon refuses it.
+    func removeSandboxes(_ list: [Sandbox], progress: (Int) -> Void) async {
+        var removed = 0
+        var problems: [String] = []
+        for (i, sb) in list.enumerated() {
+            progress(i)
+            do {
+                try await client.remove(sb.id)
+                forget(sb.id)
+                removed += 1
+            } catch let e as DaemonError where e.status == 404 {
+                forget(sb.id) // removed elsewhere meanwhile
+            } catch {
+                problems.append("\(sb.name): \(error.words)")
+            }
+        }
+        progress(list.count)
+        if removed > 0 { toast("Removed \(Fmt.plural(removed, "sandbox", "sandboxes")).") }
+        if !problems.isEmpty {
+            toast("\(Fmt.plural(problems.count, "sandbox", "sandboxes")) could not be removed. " + problems.prefix(2).joined(separator: " "), error: true)
+        }
+        await refresh()
+        await measureDisk()
+    }
+
+    /// Drops what the app kept of a sandbox that is gone.
+    private func forget(_ id: String) {
+        Prefs.shared.setDraft(id, "")
+        sessions[id]?.close()
+        sessions[id] = nil
+        sessionOrder.removeAll { $0 == id }
+        if route == .sandbox(id) { route = .overview }
     }
 
     func answer(_ sb: Sandbox, _ approval: Approval, approve: Bool) async {

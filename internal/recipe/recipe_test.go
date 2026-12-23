@@ -124,7 +124,7 @@ func TestBuiltinCommands(t *testing.T) {
 	if !has(sp, "--draft-model", filepath.Join(s.WeightsDir(), "incoai/Qwen4-35B-A3B-DFlash2")) {
 		t.Errorf("qwen4s draft folder:\n%v", sp)
 	}
-	if !strings.Contains(strings.Join(sp, " "), "runtimes/splash-m1-1.8.1-m1/python/bin/python3") {
+	if !strings.Contains(strings.Join(sp, " "), "runtimes/splash-m1-1.9.1-m1/python/bin/python3") {
 		t.Errorf("qwen4s program:\n%v", sp)
 	}
 }

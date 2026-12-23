@@ -86,6 +86,12 @@ enum Snapshot {
                 model.settingsRequest += 1
                 if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "settingsTab") }
             case "palette": model.showPalette = true
+            case "cleanup":
+                model.showCleanup = true
+                wait = 6
+            case "filter": model.filter = parts.count > 1 ? parts[1] : ""
+            case "rename":
+                if parts.count > 1 { model.renameRequest = model.sandbox(resolve(parts[1], model)) }
             case "type":
                 // Text typed into whatever has the caret, then Return if asked:
                 // "type:hello there:return".
@@ -114,11 +120,16 @@ enum Snapshot {
                 }
             case "menubar": showMenuBar(model)
             case "sidebar": showSidebar(model)
+            case "days":
+                // Opens or closes a heading of the sidebar: "days:older".
+                if parts.count > 1, let d = SandboxDays(rawValue: parts[1]) { Prefs.shared.toggleDays(d) }
             default: break
             }
             try? await Task.sleep(for: .seconds(wait))
             capture(folder, String(format: "%02d-%@", i + 1, step.replacingOccurrences(of: ":", with: "-")))
             model.showPalette = false
+            model.showCleanup = false
+            model.renameRequest = nil
         }
         exit(0)
     }

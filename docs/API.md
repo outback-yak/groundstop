@@ -28,6 +28,8 @@ id, name, project, created, driver, isolation ("vm"|"none"), warnings?
 name_source       "file"|"user"|"generated"|"default"  # where the name came from (below)
 state ("starting"|"idle"|"working"|"waiting"|"stopped"|"failed"), state_source ("host"|"agent"), error?
 machine ("running"|"off"), supervisor ("running"|"gone"|"unresponsive"), last_seq
+last_used         "…"                              # the latest message, tool call or turn; created while there was
+                                                   # none. Starting, stopping and renaming do not change it
 network_mode, pending_changes                      # kept for older clients; see network and changes
 thinking          "off"|"low"|"medium"|"high"|"xhigh"
 approval_mode     "auto"|"ask"

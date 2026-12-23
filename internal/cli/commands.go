@@ -346,6 +346,7 @@ func (a *App) printSandbox(sb api.Sandbox, detail bool) {
 		}
 		row("supervisor", sup)
 		row("created", sb.Created)
+		row("last used", sb.LastUsed)
 		row("events", fmt.Sprint(sb.LastSeq))
 		row("pending changes", fmt.Sprint(sb.PendingChanges))
 		if sb.File != "" {

@@ -783,6 +783,7 @@ func (d *Daemon) handleRemove(w http.ResponseWriter, id string) {
 		writeError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
 		return
 	}
+	d.lastUses.forget(id)
 	d.log.Info("sandbox removed", "sandbox", id)
 	writeJSON(w, http.StatusOK, api.Removed{ID: id, Removed: true})
 }

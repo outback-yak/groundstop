@@ -6,6 +6,7 @@ import Foundation
 ///   Groundstop --probe                 read the daemon as the app does, changing nothing
 ///   Groundstop --exercise              take every action, against a daemon on the fake driver only
 ///   Groundstop --transcribe file.wav   run the speech model on a recording
+///   Groundstop --days                  the sidebar's headings and what the clean-up lists, for fixed dates
 ///   Groundstop --ledger                which model wrote how many tokens, as the Overview shows it
 ///   Groundstop --install-cli-to <dir>  install the bundled groundstop command under <dir>, as the guide does under ~/.local
 ///   Groundstop --install-speech        download the speech model
@@ -39,6 +40,40 @@ enum SelfCheck {
                 let got = ReleaseVersion.newer(a, than: b)
                 print(got == want ? "ok    " : "FAILED", a, "newer than", b, "=", got)
             }
+            return true
+        }
+        if args.contains("--days") {
+            // The sidebar's headings, on a Monday, in a zone ahead of the daemon's UTC.
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = TimeZone(identifier: "Australia/Sydney")!
+            let now = Fmt.date("2026-12-20T22:00:00Z")!  // Monday 21 December, 09:00
+            for (used, machine, want) in [
+                ("2026-12-20T21:59:00.000Z", "off", SandboxDays.today), ("2026-12-20T13:00:00.000Z", "off", .today),
+                ("2026-12-20T12:59:59.000Z", "off", .yesterday), ("2026-12-19T13:00:00.000Z", "off", .yesterday),
+                ("2026-12-19T12:59:59.000Z", "off", .week), ("2026-12-13T13:00:00.000Z", "off", .week),
+                ("2026-12-13T12:59:59.000Z", "off", .older), ("2026-12-13T12:59:59.000Z", "running", .today),
+                ("2026-12-21T09:00:00.000Z", "off", .today), ("not a date", "off", .older),
+            ] {
+                let sb = Sandbox(id: "x", name: "x", state: machine == "running" ? "idle" : "stopped", machine: machine, created: "2026-01-01T00:00:00.000Z", last_used: used)
+                let got = SandboxDays.of(sb, now: now, calendar: cal)
+                print(got == want ? "ok    " : "FAILED", used, machine, "is", got.title)
+            }
+            // What the clean-up lists: ended ones only, by the same days; and an
+            // older daemon, which gives no last use, counts from the start.
+            func sb(_ id: String, _ machine: String, _ used: String?) -> Sandbox {
+                Sandbox(id: id, name: id, state: "stopped", machine: machine, created: "2026-12-13T12:00:00.000Z", last_used: used)
+            }
+            let list = [
+                sb("today", "off", "2026-12-20T21:00:00.000Z"), sb("yesterday", "off", "2026-12-19T14:00:00.000Z"),
+                sb("week", "off", "2026-12-13T13:00:00.000Z"), sb("older", "off", "2026-12-13T12:59:00.000Z"),
+                sb("month", "off", "2026-11-01T00:00:00.000Z"), sb("runs", "running", "2026-11-01T00:00:00.000Z"), sb("unknown", "off", nil),
+            ]
+            for (days, want) in [(0, "month unknown older week yesterday today"), (1, "month unknown older week yesterday"), (7, "month unknown older"), (30, "month")] {
+                let got = CleanupView.unused(list, days: days, now: now, calendar: cal).map(\.id).joined(separator: " ")
+                print(got == want ? "ok    " : "FAILED", "unused for", days, "days:", got)
+            }
+            let order = SandboxDays.latestFirst(list).map(\.id).joined(separator: " ")
+            print(order == "runs today yesterday week older unknown month" ? "ok    " : "FAILED", "order:", order)
             return true
         }
         if args.contains("--ledger") {
@@ -316,6 +351,34 @@ enum SelfCheck {
             } catch let e as DaemonError {
                 return "refused as it should be: \(e.code)"
             }
+        }
+        await step("last used") {
+            let sb = try await client.sandbox(id)
+            guard let used = sb.last_used, used > (sb.created ?? "") else { throw CLI.Failure.failed("last_used is \(sb.last_used ?? "missing")") }
+            _ = try await client.rename(id, to: "renamed-by-the-app")
+            let after = try await client.sandbox(id)
+            guard after.last_used == used else { throw CLI.Failure.failed("a rename changed last_used") }
+            return "\(used); a rename leaves it"
+        }
+        await step("clean up several") {
+            var made: [Sandbox] = []
+            for n in 1...3 {
+                var new = DaemonClient.NewSandbox()
+                new.task = "clean up \(n)"
+                made.append(try await client.createSandbox(new))
+            }
+            for sb in made { _ = try await wait(sb.id) { $0.state == "idle" && ($0.usage?.turns ?? 0) >= 1 } }
+            // The third still runs: the daemon refuses it and it stays.
+            for sb in made.prefix(2) { _ = try await client.stop(sb.id) }
+            let app = AppModel()
+            await app.removeSandboxes(made) { _ in }
+            let left = Set(try await client.sandboxes().map(\.id))
+            guard !left.contains(made[0].id), !left.contains(made[1].id), left.contains(made[2].id) else {
+                throw CLI.Failure.failed("left: \(left)")
+            }
+            _ = try await client.stop(made[2].id)
+            try await client.remove(made[2].id)
+            return "removed 2 ended; kept the one that runs: " + app.toasts.map(\.text).joined(separator: " | ")
         }
         await step("stop and remove") {
             _ = try await client.stop(id)

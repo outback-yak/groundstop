@@ -219,11 +219,6 @@ enum DiskUsage {
             report.diskFree = (attrs[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
             report.diskTotal = (attrs[.systemSize] as? NSNumber)?.int64Value ?? 0
         }
-        // The volume's own figure counts space the system can reclaim, as the Finder does.
-        if let v = try? URL(fileURLWithPath: Paths.home).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-           let free = v.volumeAvailableCapacityForImportantUsage, free > 0 {
-            report.diskFree = free
-        }
         report.taken = Date()
         return report
     }
