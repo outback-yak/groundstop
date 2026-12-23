@@ -125,6 +125,14 @@ func splashM1() *Runtime {
 		About: "paperniuk's M1/M2 fork of Inco AI's Splash engine (unofficial). Official Splash needs an M3 or newer.",
 		Versions: []Version{
 			{
+				Version: "1.9.1-m1",
+				URL:     "https://github.com/paperniuk/splash/releases/download/1.9.1-m1/splash-1.9.1-m1-arm64-macos26.tar.gz",
+				SHA256:  "9d12028bcb455cd5c3fda364be2c904c10576499db23e9bd368026b5da3b1289",
+				Engine:  "engine/splash", EngineSHA256: "5f41bbd124438809b6a3cae374abbd9e5e94f21630fc5716e1c3219a6358bd24",
+				Strip: 1, MinMacOS: "26.4",
+				Note: "Upstream 1.9.0/1.9.1: on an M2 Max, 10% faster Qwen4 decode than 1.8.1-m1 and 27% less wait on a cold 39K-token prompt.",
+			},
+			{
 				Version: "1.8.1-m1",
 				URL:     "https://github.com/paperniuk/splash/releases/download/1.8.1-m1/splash-1.8.1-m1-arm64-macos26.tar.gz",
 				SHA256:  "02c24b1e423ddecc2d8efffab2fe6424ed37bef848a5a317b27709911d153db6",

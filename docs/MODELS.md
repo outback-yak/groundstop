@@ -157,7 +157,7 @@ groundstop runtime ls
 | Runtime | What it is |
 |---|---|
 | `llama.cpp` | `llama-server` from the official ggml-org release for macOS on Apple silicon. This binary knows version `b13026`. |
-| `splash-m1` | An unofficial fork of Inco AI's Splash engine for M1 and M2 Macs, published by one person (`paperniuk` on GitHub), not by Inco AI. This binary knows versions `1.8.1-m1` and `1.7.7-m1`, which need macOS 26.4 or newer. |
+| `splash-m1` | An unofficial fork of Inco AI's Splash engine for M1 and M2 Macs, published by one person (`paperniuk` on GitHub), not by Inco AI. This binary knows versions `1.9.1-m1`, `1.8.1-m1` and `1.7.7-m1`, which need macOS 26.4 or newer. |
 | `external` | A model server you run yourself, such as Ollama or LM Studio. Groundstop talks to it and never starts or stops it. There is nothing to install. |
 
 - A built-in runtime is installed from its GitHub release. The binary carries the address and
