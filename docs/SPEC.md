@@ -1191,6 +1191,10 @@ body and the answer of each.
   `POST /v1/sandboxes/{id}/start`). The token is not a secret: like an acceptance hash, it shows
   that the request was made after that warning was shown for that folder.
 
+- A sandbox object carries `last_used`: the time of its latest message, tool call or turn, or of
+  its creation while there was none. Starting, stopping and renaming a sandbox, changing its seal
+  and reviewing its changes are not use. The supervisor keeps it in `state.json`; for a record
+  without it the daemon reads it from the event log.
 - A sandbox object carries `project` (section 2). `GET /v1/sandboxes?project=<path>` lists one
   project's sandboxes, most recently active first (by the time of the latest event in each log).
   The daemon resolves the path the same way, so any spelling of a folder finds its project.

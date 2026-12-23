@@ -93,6 +93,12 @@ func (d *Daemon) inspect(id string, detail bool) (api.Sandbox, error) {
 		fill(&sb, state)
 		sb.Warnings = append(sb.Warnings, "the supervisor did not answer; the state shown is the last one it wrote")
 	}
+	if sb.LastUsed == "" {
+		sb.LastUsed = d.lastUses.read(dir, id, sb.LastSeq)
+	}
+	if sb.LastUsed == "" {
+		sb.LastUsed = sb.Created
+	}
 	// An agent on this computer has no network policy, whatever its file or
 	// an older state says (SPEC 14.1).
 	if onHost {
@@ -103,7 +109,7 @@ func (d *Daemon) inspect(id string, detail bool) (api.Sandbox, error) {
 
 func fill(sb *api.Sandbox, st store.State) {
 	sb.State, sb.StateSource, sb.Error = st.State, st.StateSource, st.Error
-	sb.Machine, sb.LastSeq = st.Machine, st.LastSeq
+	sb.Machine, sb.LastSeq, sb.LastUsed = st.Machine, st.LastSeq, st.LastUsed
 	sb.Thinking, sb.ApprovalMode, sb.Approvals, sb.AutoCompaction = st.Thinking, st.ApprovalMode, st.Approvals, st.AutoCompaction
 	sb.Activity, sb.Usage, sb.Network, sb.Changes = st.Activity, st.Usage, st.Net, st.Changes
 	if st.Provider != "" || st.ModelProblem != "" {
@@ -124,6 +130,45 @@ func fill(sb *api.Sandbox, st store.State) {
 	if sb.Machine == "" {
 		sb.Machine = store.MachineOff
 	}
+}
+
+// lastUses remembers when sandboxes were last used, as their event logs say:
+// for records written before state.json kept it, and supervisors that still
+// run an older release. A log is read again only once it has grown.
+type lastUses struct {
+	mu   sync.Mutex
+	seen map[string]lastUse
+}
+
+type lastUse struct {
+	seq uint64
+	t   string
+}
+
+func (l *lastUses) read(dir, id string, seq uint64) string {
+	l.mu.Lock()
+	known, ok := l.seen[id]
+	l.mu.Unlock()
+	if ok && known.seq == seq {
+		return known.t
+	}
+	t, err := event.LastUse(dir)
+	if err != nil {
+		return known.t
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen == nil {
+		l.seen = map[string]lastUse{}
+	}
+	l.seen[id] = lastUse{seq: seq, t: t}
+	return t
+}
+
+func (l *lastUses) forget(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.seen, id)
 }
 
 // settle finds out what a sandbox with no listening supervisor is: one

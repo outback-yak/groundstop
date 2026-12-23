@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/outback-yak/groundstop/internal/driver"
@@ -60,6 +61,10 @@ type Supervisor struct {
 	logf *log.Logger
 
 	events *event.Log
+	// lastUsed is the time of the latest event that is a use of the sandbox
+	// (event.IsUse). It has no lock of its own to wait for: record is called
+	// with mu held and without.
+	lastUsed atomic.Pointer[string]
 
 	mu      sync.Mutex
 	state   store.State
@@ -192,6 +197,12 @@ func (s *Supervisor) Run(open func(name string) (driver.Driver, error)) error {
 
 	// What the features keep outlives the supervisor that wrote it.
 	kept, _ := store.ReadState(s.dir)
+	if kept.LastUsed == "" {
+		kept.LastUsed, _ = event.LastUse(s.dir) // a record older than the field
+	}
+	if kept.LastUsed != "" {
+		s.lastUsed.Store(&kept.LastUsed)
+	}
 	s.mu.Lock()
 	s.state = store.State{
 		State: store.StateStarting, StateSource: store.SourceHost, Machine: store.MachineOff,
@@ -608,8 +619,13 @@ func (s *Supervisor) send(w *guest.Writer, msg any) {
 // record appends one event. A failure to write the log is reported on the
 // supervisor's own log and does not stop the sandbox.
 func (s *Supervisor) record(typ string, host, guestValues map[string]any) {
-	if _, err := s.events.Append(typ, host, guestValues); err != nil {
+	ev, err := s.events.Append(typ, host, guestValues)
+	if err != nil {
 		s.logf.Printf("event log: %v", err)
+		return
+	}
+	if event.IsUse(typ) {
+		s.lastUsed.Store(&ev.T)
 	}
 }
 
@@ -674,6 +690,9 @@ func (s *Supervisor) snapshotLocked() store.State {
 	st := s.state
 	st.Updated = store.Now()
 	st.LastSeq = s.events.Seq()
+	if t := s.lastUsed.Load(); t != nil {
+		st.LastUsed = *t
+	}
 	return st
 }
 

@@ -86,6 +86,10 @@ type State struct {
 	SupervisorPID     int    `json:"supervisor_pid,omitempty"`
 	SupervisorStarted string `json:"supervisor_started,omitempty"`
 	LastSeq           uint64 `json:"last_seq"`
+	// LastUsed is the time of the latest message, tool call or turn
+	// (event.IsUse). It is empty before the first, and in a record written
+	// before Groundstop kept it: the event log knows then.
+	LastUsed string `json:"last_used,omitempty"`
 
 	// What the sandbox's features keep (status.go). These outlive a stop
 	// and a start: a new supervisor takes them over from the file.
